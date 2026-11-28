@@ -1,19 +1,25 @@
 
 import { useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
+
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 import WelcomeModal from "./WelcomeModal";
 import DevotionalOverlay from "./DevotionalOverlay";
-import { supabase } from "../lib/supabaseClient";
-import "./componentStylesheet/MainLayout.css";
 import NewsletterAnnouncement from "./NewsletterAnnouncement";
+
+import { getTodaysDevotional } from "../lib/devotionalService";
+
+import "./componentStylesheet/MainLayout.css";
 
 function MainLayout() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Control welcome modal visibility using session storage
+  // ==========================================
+  // WELCOME MODAL
+  // ==========================================
+
   const [showWelcomeModal] = useState(() => {
     if (typeof window === "undefined") return false;
 
@@ -32,43 +38,41 @@ function MainLayout() {
     return false;
   });
 
-  // Navigate directly to a selected devotional
+  // ==========================================
+  // NAVIGATE TO SELECTED DEVOTIONAL
+  // ==========================================
+
   const handleSelectEpisode = (episode) => {
     if (!episode?.id) return;
 
     navigate(`/devotional/${episode.id}`);
   };
 
-  // Fetch only the latest devotional when requested
+  // ==========================================
+  // FETCH TODAY'S DEVOTIONAL
+  // Uses the shared devotional cache
+  // ==========================================
+
   const handleTodayEpisode = async () => {
     try {
-      const { data, error } = await supabase
-        .from("devotionals")
-        .select("id")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      const devotional = await getTodaysDevotional();
 
-      if (error) {
-        console.error(
-          "Error fetching latest devotional:",
-          error.message
-        );
-        return;
-      }
-
-      if (data?.id) {
-        navigate(`/devotional/${data.id}`);
+      if (devotional?.id) {
+        navigate(`/devotional/${devotional.id}`);
       } else {
-        console.warn("No devotionals found in database.");
+        console.warn("No devotional found for today.");
       }
     } catch (error) {
       console.error(
-        "Unexpected error fetching latest devotional:",
+        "Error fetching today's devotional:",
         error
       );
     }
   };
+
+  // ==========================================
+  // RENDER
+  // ==========================================
 
   return (
     <div className="app-layout">

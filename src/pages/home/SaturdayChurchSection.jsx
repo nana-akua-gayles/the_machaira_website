@@ -1,5 +1,8 @@
+
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabaseClient';
+import { cachedQuery } from '../../lib/queryCache';
+import { ensureSiteContentCacheFresh } from '../../lib/siteContentCacheVersion';
 
 const YOUTUBE_CHANNEL = 'https://youtube.com/@christcommonwealthglobal';
 
@@ -47,10 +50,12 @@ export default function SaturdayChurchSection() {
   const [flipped, setFlipped] = useState(false);
   const [playMobile, setPlayMobile] = useState(false);
   const [inView, setInView] = useState(false);
+
   const swipeStart = useRef(null);
   const ignoreNextClick = useRef(false);
   const flipRef = useRef(null);
 
+  // Observe when the card enters the viewport.
   useEffect(() => {
     const node = flipRef.current;
     if (!node) return;
@@ -69,21 +74,53 @@ export default function SaturdayChurchSection() {
     return () => observer.disconnect();
   }, []);
 
+  // Automatically alternate between the video and information on mobile.
+  useEffect(() => {
+    if (!inView || playMobile) return;
+
+    const isSmallScreen = window.matchMedia(
+      '(max-width: 1023px)'
+    ).matches;
+
+    const prefersReducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches;
+
+    if (!isSmallScreen || prefersReducedMotion) return;
+
+    const interval = window.setInterval(() => {
+      setFlipped((current) => !current);
+    }, 12000);
+
+    return () => window.clearInterval(interval);
+  }, [inView, playMobile, flipped]);
+
+  // Fetch the featured video using the shared persistent cache.
   useEffect(() => {
     let active = true;
 
     async function fetchFeaturedVideo() {
       try {
-        const { data, error } = await supabase
-          .from('featured_video')
-          .select('youtube_url')
-          .eq('id', 1)
-          .maybeSingle();
+        await ensureSiteContentCacheFresh();
 
-        if (error) throw error;
+        const data = await cachedQuery(
+          'site-content:featured-video',
+          async () => {
+            const { data, error } = await supabase
+              .from('featured_video')
+              .select('youtube_url')
+              .eq('id', 1)
+              .maybeSingle();
 
-        if (active && data?.youtube_url) {
-          setVideoUrl(data.youtube_url);
+            if (error) throw error;
+
+            return data;
+          },
+          { ttl: Infinity, persist: true }
+        );
+
+        if (active) {
+          setVideoUrl(data?.youtube_url || '');
         }
       } catch (err) {
         console.error('Failed to load featured video:', err.message);
@@ -100,9 +137,11 @@ export default function SaturdayChurchSection() {
   }, []);
 
   const videoId = extractYoutubeId(videoUrl);
+
   const embedSrc = videoId
     ? `https://www.youtube-nocookie.com/embed/${videoId}`
     : null;
+
   const thumbnail = videoId
     ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
     : null;
@@ -124,6 +163,7 @@ export default function SaturdayChurchSection() {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
 
     ignoreNextClick.current = false;
+
     swipeStart.current = {
       x: event.clientX,
       y: event.clientY,
@@ -174,6 +214,7 @@ export default function SaturdayChurchSection() {
           0%, 100% { transform: translateY(0); }
           50% { transform: translateY(-4px); }
         }
+
         @media (prefers-reduced-motion: no-preference) {
           .church-desktop-card:hover {
             animation: churchFloat 4s ease-in-out infinite;
@@ -184,13 +225,18 @@ export default function SaturdayChurchSection() {
           0% { box-shadow: 0 0 0 0 rgba(184, 134, 59, 0.55); }
           70%, 100% { box-shadow: 0 0 0 12px rgba(184, 134, 59, 0); }
         }
+
         .church-bead {
           background: radial-gradient(circle at 35% 35%, #E8C58F, #5A181C 70%);
           transition: left 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
           animation: churchGlow 2.4s ease-out infinite;
         }
+
         @media (prefers-reduced-motion: reduce) {
-          .church-bead { transition: none; animation: none; }
+          .church-bead {
+            transition: none;
+            animation: none;
+          }
         }
       `}</style>
 
@@ -208,7 +254,11 @@ export default function SaturdayChurchSection() {
         <div
           ref={flipRef}
           className="relative mt-5 w-full touch-pan-y overflow-hidden transition-[height] duration-500 ease-in-out [perspective:1200px] motion-reduce:transition-none"
-          style={{ height: flipped ? 'clamp(400px, 125vw, 640px)' : '56.25vw' }}
+          style={{
+            height: flipped
+              ? 'clamp(340px, 105vw, 520px)'
+              : '56.25vw',
+          }}
           onPointerDown={handlePointerDown}
           onPointerUp={handlePointerUp}
           onPointerCancel={() => {
@@ -286,9 +336,11 @@ export default function SaturdayChurchSection() {
                 <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#E8C58F]/80">
                   Join us online
                 </p>
+
                 <p className="mt-1.5 text-xl font-semibold leading-7 text-white">
                   Every Saturday · 6:30 pm
                 </p>
+
                 <p className="mt-3 text-sm italic leading-6 text-white/75">
                   Distance cannot dissolve what Christ has joined.
                 </p>
@@ -305,6 +357,7 @@ export default function SaturdayChurchSection() {
                   <span className="border-b border-white/40 pb-0.5 transition-colors group-hover:border-white">
                     Visit our YouTube
                   </span>
+
                   <span
                     aria-hidden="true"
                     className="transition-transform duration-300 group-hover:translate-x-1"
@@ -332,9 +385,12 @@ export default function SaturdayChurchSection() {
 
             <div className="relative h-6 flex-1" aria-hidden="true">
               <span className="absolute left-0 right-0 top-1/2 h-px -translate-y-1/2 bg-gradient-to-r from-[#5A181C]/10 via-[#5A181C]/40 to-[#5A181C]/10" />
+
               <span
                 className="church-bead absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full"
-                style={{ left: flipped ? 'calc(100% - 0.75rem)' : '0px' }}
+                style={{
+                  left: flipped ? 'calc(100% - 0.75rem)' : '0px',
+                }}
               />
             </div>
 
@@ -371,6 +427,7 @@ export default function SaturdayChurchSection() {
               <p className="text-sm font-medium leading-6 text-[#2B2625]">
                 Distance cannot dissolve what Christ has joined.
               </p>
+
               <p className="mt-1 text-sm leading-6 text-stone-600">
                 Join us every Saturday at 6:30 pm.
               </p>
@@ -412,10 +469,12 @@ export default function SaturdayChurchSection() {
                   <p className="text-base font-semibold">
                     Live video currently unavailable
                   </p>
+
                   <p className="mt-2 max-w-sm text-sm leading-6 text-white/70">
                     You can still visit our YouTube channel to watch our
                     messages and join us online.
                   </p>
+
                   <a
                     href={YOUTUBE_CHANNEL}
                     target="_blank"

@@ -1,5 +1,7 @@
 
 import { supabase } from "./supabaseClient";
+import { cachedQuery } from "./queryCache";
+import { ensureDevotionalCacheFresh } from "./devotionalCacheVersion";
 
 const DEVOTIONAL_SELECT = `
   id,
@@ -10,10 +12,28 @@ const DEVOTIONAL_SELECT = `
   updated_at,
   episode_number,
   content,
-  pure_content,
   audio_url,
   excerpt
 `;
+
+const CACHE_TTL = Infinity;
+const TODAY_CACHE_TTL = Infinity;
+
+async function cachedDevotionalRead(key, fetcher, ttl = CACHE_TTL) {
+  await ensureDevotionalCacheFresh();
+
+  return cachedQuery(
+    key,
+    async () => {
+      const { data, error } = await fetcher();
+
+      if (error) throw error;
+
+      return data;
+    },
+    { ttl, persist: true }
+  );
+}
 
 function getGhanaDateParts(date = new Date()) {
   const formatter = new Intl.DateTimeFormat("en-CA", {
@@ -41,8 +61,6 @@ function getGhanaDateParts(date = new Date()) {
 
 /**
  * Convert a devotional title into a URL-safe slug.
- * Example: { episode_number: 1398, title: "Episode 1398 - The Power of Prayer" }
- * becomes: 1398-the-power-of-prayer
  */
 export function createDevotionalSlug(devotional) {
   if (!devotional?.episode_number) return "";
@@ -84,18 +102,21 @@ export function getDevotionalPath(devotional) {
 
 /**
  * Extract the episode number from a URL segment.
- * Example: 1398-the-power-of-prayer -> 1398
  */
 export function getEpisodeNumberFromSlug(slug) {
   const match = String(slug || "").match(/^(\d+)(?:-|$)/);
   return match ? Number(match[1]) : null;
 }
 
+/**
+ * Get today's devotional.
+ */
 export async function getTodaysDevotional() {
   try {
     const { year, month, day } = getGhanaDateParts();
+    const dateKey = `${year}-${month}-${day}`;
 
-    const startOfDay = `${year}-${month}-${day}T00:00:00+00:00`;
+    const startOfDay = `${dateKey}T00:00:00+00:00`;
 
     const tomorrow = new Date(
       Date.UTC(
@@ -107,27 +128,28 @@ export async function getTodaysDevotional() {
 
     const endOfDay = tomorrow.toISOString();
 
-    const { data, error } = await supabase
-      .from("devotionals")
-      .select(DEVOTIONAL_SELECT)
-      .gte("created_at", startOfDay)
-      .lt("created_at", endOfDay)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (error) {
-      console.error("Error fetching today's devotional:", error);
-      throw error;
-    }
-
-    return data;
+    return await cachedDevotionalRead(
+      `devotionals:date:${dateKey}`,
+      () =>
+        supabase
+          .from("devotionals")
+          .select(DEVOTIONAL_SELECT)
+          .gte("created_at", startOfDay)
+          .lt("created_at", endOfDay)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      TODAY_CACHE_TTL
+    );
   } catch (error) {
     console.error("getTodaysDevotional failed:", error);
     throw error;
   }
 }
 
+/**
+ * Get a devotional by date.
+ */
 export async function getDevotionalByDate(dateString) {
   try {
     const startOfDay = `${dateString}T00:00:00+00:00`;
@@ -143,21 +165,18 @@ export async function getDevotionalByDate(dateString) {
 
     const endOfDay = nextDay.toISOString();
 
-    const { data, error } = await supabase
-      .from("devotionals")
-      .select(DEVOTIONAL_SELECT)
-      .gte("created_at", startOfDay)
-      .lt("created_at", endOfDay)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (error) {
-      console.error("Error fetching devotional by date:", error);
-      throw error;
-    }
-
-    return data;
+    return await cachedDevotionalRead(
+      `devotionals:date:${dateString}`,
+      () =>
+        supabase
+          .from("devotionals")
+          .select(DEVOTIONAL_SELECT)
+          .gte("created_at", startOfDay)
+          .lt("created_at", endOfDay)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+    );
   } catch (error) {
     console.error("getDevotionalByDate failed:", error);
     throw error;
@@ -169,16 +188,17 @@ export async function getDevotionalByDate(dateString) {
  */
 export async function getRecentDevotionals(limit = 12) {
   try {
-    const { data, error } = await supabase
-      .from("devotionals")
-      .select(DEVOTIONAL_SELECT)
-      .order("created_at", { ascending: false })
-      .limit(limit);
+    const safeLimit = Math.max(1, Number(limit) || 12);
 
-    if (error) {
-      console.error("Error fetching recent devotionals:", error);
-      throw error;
-    }
+    const data = await cachedDevotionalRead(
+      `devotionals:recent:${safeLimit}`,
+      () =>
+        supabase
+          .from("devotionals")
+          .select(DEVOTIONAL_SELECT)
+          .order("created_at", { ascending: false })
+          .limit(safeLimit)
+    );
 
     return data ?? [];
   } catch (error) {
@@ -192,17 +212,22 @@ export async function getRecentDevotionals(limit = 12) {
  */
 export async function getDevotionalsByCategory(category, limit = 12) {
   try {
-    const { data, error } = await supabase
-      .from("devotionals")
-      .select(DEVOTIONAL_SELECT)
-      .eq("category", category)
-      .order("created_at", { ascending: false })
-      .limit(limit);
+    const safeCategory = String(category ?? "").trim();
+    const safeLimit = Math.max(1, Number(limit) || 12);
 
-    if (error) {
-      console.error("Error fetching devotionals by category:", error);
-      throw error;
-    }
+    const data = await cachedDevotionalRead(
+      `devotionals:category:${JSON.stringify([
+        safeCategory,
+        safeLimit,
+      ])}`,
+      () =>
+        supabase
+          .from("devotionals")
+          .select(DEVOTIONAL_SELECT)
+          .eq("category", safeCategory)
+          .order("created_at", { ascending: false })
+          .limit(safeLimit)
+    );
 
     return data ?? [];
   } catch (error) {
@@ -217,18 +242,15 @@ export async function getDevotionalsByCategory(category, limit = 12) {
  */
 export async function getDevotionalById(id) {
   try {
-    const { data, error } = await supabase
-      .from("devotionals")
-      .select(DEVOTIONAL_SELECT)
-      .eq("id", id)
-      .maybeSingle();
-
-    if (error) {
-      console.error("Error fetching devotional by ID:", error);
-      throw error;
-    }
-
-    return data;
+    return await cachedDevotionalRead(
+      `devotionals:id:${id}`,
+      () =>
+        supabase
+          .from("devotionals")
+          .select(DEVOTIONAL_SELECT)
+          .eq("id", id)
+          .maybeSingle()
+    );
   } catch (error) {
     console.error("getDevotionalById failed:", error);
     throw error;
@@ -236,7 +258,7 @@ export async function getDevotionalById(id) {
 }
 
 /**
- * Get one devotional using its episode number from the readable URL.
+ * Get one devotional using its episode number.
  */
 export async function getDevotionalByEpisodeNumber(episodeNumber) {
   try {
@@ -246,18 +268,15 @@ export async function getDevotionalByEpisodeNumber(episodeNumber) {
       return null;
     }
 
-    const { data, error } = await supabase
-      .from("devotionals")
-      .select(DEVOTIONAL_SELECT)
-      .eq("episode_number", episode)
-      .maybeSingle();
-
-    if (error) {
-      console.error("Error fetching devotional by episode number:", error);
-      throw error;
-    }
-
-    return data;
+    return await cachedDevotionalRead(
+      `devotionals:episode:${episode}`,
+      () =>
+        supabase
+          .from("devotionals")
+          .select(DEVOTIONAL_SELECT)
+          .eq("episode_number", episode)
+          .maybeSingle()
+    );
   } catch (error) {
     console.error("getDevotionalByEpisodeNumber failed:", error);
     throw error;
@@ -266,24 +285,20 @@ export async function getDevotionalByEpisodeNumber(episodeNumber) {
 
 /**
  * Get the devotional published immediately before this one.
- * episode_number is included to build its readable URL.
  */
 export async function getPreviousDevotional(createdAt) {
   try {
-    const { data, error } = await supabase
-      .from("devotionals")
-      .select("id, title, created_at, episode_number")
-      .lt("created_at", createdAt)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (error) {
-      console.error("Error fetching previous devotional:", error);
-      throw error;
-    }
-
-    return data;
+    return await cachedDevotionalRead(
+      `devotionals:previous:${createdAt}`,
+      () =>
+        supabase
+          .from("devotionals")
+          .select("id, title, created_at, episode_number")
+          .lt("created_at", createdAt)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+    );
   } catch (error) {
     console.error("getPreviousDevotional failed:", error);
     throw error;
@@ -292,24 +307,20 @@ export async function getPreviousDevotional(createdAt) {
 
 /**
  * Get the devotional published immediately after this one.
- * episode_number is included to build its readable URL.
  */
 export async function getNextDevotional(createdAt) {
   try {
-    const { data, error } = await supabase
-      .from("devotionals")
-      .select("id, title, created_at, episode_number")
-      .gt("created_at", createdAt)
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-
-    if (error) {
-      console.error("Error fetching next devotional:", error);
-      throw error;
-    }
-
-    return data;
+    return await cachedDevotionalRead(
+      `devotionals:next:${createdAt}`,
+      () =>
+        supabase
+          .from("devotionals")
+          .select("id, title, created_at, episode_number")
+          .gt("created_at", createdAt)
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle()
+    );
   } catch (error) {
     console.error("getNextDevotional failed:", error);
     throw error;
@@ -318,21 +329,6 @@ export async function getNextDevotional(createdAt) {
 
 /**
  * Get devotionals for the Previous Devotional library.
- *
- * Search:
- * - Searches titles only.
- * - Uses partial, case-insensitive matching.
- *
- * Sorting:
- * - Always newest to oldest.
- *
- * Filters:
- * - Category
- * - Date range
- * - Episode range
- *
- * Pagination:
- * - Supports page sizes up to 100.
  */
 export async function getDevotionals({
   page = 1,
@@ -352,87 +348,103 @@ export async function getDevotionals({
       Math.max(1, Number(pageSize) || 10)
     );
 
-    const from = (safePage - 1) * safePageSize;
-    const to = from + safePageSize - 1;
-
-    let query = supabase
-      .from("devotionals")
-      .select(
-        `
-          id,
-          title,
-          category,
-          flyer_url,
-          created_at,
-          episode_number,
-          pure_content,
-          excerpt
-        `,
-        { count: "exact" }
-      );
-
     const searchTerm = String(search || "").trim();
+    const safeCategory = String(category || "all").trim();
 
-    if (searchTerm) {
-      query = query.ilike("title", `%${searchTerm}%`);
-    }
+    const cacheKey = `devotionals:library:${JSON.stringify({
+      page: safePage,
+      pageSize: safePageSize,
+      search: searchTerm,
+      category: safeCategory,
+      dateFrom,
+      dateTo,
+      episodeFrom,
+      episodeTo,
+    })}`;
 
-    if (category && category !== "all") {
-      query = query.ilike(
-        "category",
-        `%${String(category).trim()}%`
-      );
-    }
+    await ensureDevotionalCacheFresh();
 
-    if (dateFrom) {
-      query = query.gte(
-        "created_at",
-        `${dateFrom}T00:00:00+00:00`
-      );
-    }
+    return await cachedQuery(
+      cacheKey,
+      async () => {
+        const from = (safePage - 1) * safePageSize;
+        const to = from + safePageSize - 1;
 
-    if (dateTo) {
-      const nextDay = new Date(`${dateTo}T00:00:00+00:00`);
-      nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+        let query = supabase
+          .from("devotionals")
+          .select(
+            `
+              id,
+              title,
+              category,
+              flyer_url,
+              created_at,
+              episode_number,
+              excerpt
+            `,
+            { count: "exact" }
+          );
 
-      query = query.lt(
-        "created_at",
-        nextDay.toISOString()
-      );
-    }
+        if (searchTerm) {
+          query = query.ilike("title", `%${searchTerm}%`);
+        }
 
-    if (episodeFrom !== "" && episodeFrom != null) {
-      const episodeStart = Number(episodeFrom);
+        if (safeCategory && safeCategory !== "all") {
+          query = query.ilike(
+            "category",
+            `%${safeCategory}%`
+          );
+        }
 
-      if (Number.isFinite(episodeStart)) {
-        query = query.gte("episode_number", episodeStart);
-      }
-    }
+        if (dateFrom) {
+          query = query.gte(
+            "created_at",
+            `${dateFrom}T00:00:00+00:00`
+          );
+        }
 
-    if (episodeTo !== "" && episodeTo != null) {
-      const episodeEnd = Number(episodeTo);
+        if (dateTo) {
+          const nextDay = new Date(`${dateTo}T00:00:00+00:00`);
+          nextDay.setUTCDate(nextDay.getUTCDate() + 1);
 
-      if (Number.isFinite(episodeEnd)) {
-        query = query.lte("episode_number", episodeEnd);
-      }
-    }
+          query = query.lt(
+            "created_at",
+            nextDay.toISOString()
+          );
+        }
 
-    query = query
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .range(from, to);
+        if (episodeFrom !== "" && episodeFrom != null) {
+          const episodeStart = Number(episodeFrom);
 
-    const { data, error, count } = await query;
+          if (Number.isFinite(episodeStart)) {
+            query = query.gte("episode_number", episodeStart);
+          }
+        }
 
-    if (error) {
-      console.error("Error fetching paginated devotionals:", error);
-      throw error;
-    }
+        if (episodeTo !== "" && episodeTo != null) {
+          const episodeEnd = Number(episodeTo);
 
-    return {
-      data: data ?? [],
-      count: count ?? 0,
-    };
+          if (Number.isFinite(episodeEnd)) {
+            query = query.lte("episode_number", episodeEnd);
+          }
+        }
+
+        query = query
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to);
+
+        const { data, error, count } = await query;
+
+        if (error) throw error;
+
+        return {
+          data: data ?? [],
+          count: count ?? 0,
+        };
+      },
+      { ttl: CACHE_TTL, persist: true }
+    );
   } catch (error) {
     console.error("getDevotionals failed:", error);
     throw error;

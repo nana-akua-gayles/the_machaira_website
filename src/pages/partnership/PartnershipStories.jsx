@@ -1,6 +1,9 @@
+
 import { useState, useEffect } from "react";
-import { User, ArrowRight, ArrowUpRight } from "lucide-react";
+import { User, ArrowRight } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient";
+import { cachedQuery } from "../../lib/queryCache";
+import { ensureSiteContentCacheFresh } from "../../lib/siteContentCacheVersion";
 
 export default function PartnershipStories() {
   const [stories, setStories] = useState([]);
@@ -8,27 +11,43 @@ export default function PartnershipStories() {
   const [error, setError] = useState(null);
   const [selectedStory, setSelectedStory] = useState(null);
 
-  // Fetch stories from Supabase
+  // Fetch stories using the shared persistent cache
   useEffect(() => {
+    let active = true;
+
     async function fetchStories() {
       try {
-        const { data, error } = await supabase
-          .from("impact_stories")
-          .select("*")
-          .order("display_order", { ascending: true })
-          .limit(3);
+        await ensureSiteContentCacheFresh();
 
-        if (error) throw error;
-        setStories(data || []);
+        const data = await cachedQuery(
+          "site-content:impact-stories",
+          async () => {
+            const { data, error } = await supabase
+              .from("impact_stories")
+              .select("*")
+              .order("display_order", { ascending: true })
+              .limit(3);
+
+            if (error) throw error;
+            return data || [];
+          },
+          { ttl: Infinity, persist: true }
+        );
+
+        if (active) setStories(data);
       } catch (err) {
         console.error("Error fetching stories:", err.message);
-        setError(err.message);
+        if (active) setError(err.message);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
     fetchStories();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Handle Escape key and background scrolling
@@ -137,17 +156,17 @@ export default function PartnershipStories() {
           </div>
           <h2 className="text-3xl font-bold leading-tight tracking-tight text-charcoal-text sm:text-4xl">
             Why partner with us?
-          </h2> <br />
-          <span className="mt-4 text-burgundy-primary text-xl md:text-sm font-bold tracking-tight md:tracking-wider mb-4 text-center max-w-xl leading-tight">
-          WE ARE MORE THAN A DEVOTIONAL, WE ARE A TRANSFORMATIONAL MOVEMENT.
-        </span>
+          </h2>{" "}
+          <br />
+          <span className="mt-4 mb-4 max-w-xl text-center text-xl font-bold leading-tight tracking-tight text-burgundy-primary md:text-sm md:tracking-wider">
+            WE ARE MORE THAN A DEVOTIONAL, WE ARE A TRANSFORMATIONAL MOVEMENT.
+          </span>
           <p className="mt-3 max-w-xl text-sm leading-7 text-cool-gray sm:text-base">
-            We walk into banks, salons, offices, hospitals, places preachers don't get invited to 
+            We walk into banks, salons, offices, hospitals, places preachers don't get invited to
             and we leave them with copies for free. <br />
             The receptionist who might never come for a crusade. <br />
             The CEO who might be depressed in his fine suit. <br />
             The student who is anxious but looks fine.
-
           </p>
         </div>
       </div>
@@ -186,7 +205,7 @@ export default function PartnershipStories() {
       ) : (
         /* Dark cinematic story cards */
         <div className="partnership-story-rail -mx-5 flex items-stretch gap-4 overflow-x-auto px-5 pb-5 sm:-mx-8 sm:px-8 md:mx-0 md:grid md:grid-cols-3 md:gap-5 md:overflow-visible md:px-0 md:pb-0">
-          {stories.map((story, index) => (
+          {stories.map((story) => (
             <button
               key={story.id}
               type="button"
@@ -194,7 +213,6 @@ export default function PartnershipStories() {
               aria-label={`Read the impact story of ${story.name}`}
               className="group relative flex h-[430px] w-[84%] shrink-0 flex-col overflow-hidden rounded-3xl bg-charcoal-text text-left shadow-[0_12px_35px_rgba(0,0,0,0.12)] transition-all duration-500 hover:-translate-y-1 hover:shadow-[0_20px_45px_rgba(0,0,0,0.22)] focus:outline-none focus-visible:ring-2 focus-visible:ring-burgundy-primary focus-visible:ring-offset-4 sm:h-[470px] sm:w-[65%] md:h-[490px] md:w-auto"
             >
-              {/* Background image */}
               <div className="absolute inset-0 overflow-hidden bg-soft-gray/30">
                 {story.image_url ? (
                   <img
@@ -210,11 +228,9 @@ export default function PartnershipStories() {
                 )}
               </div>
 
-              {/* Black cinematic image treatment */}
               <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/90" />
               <div className="absolute inset-x-0 bottom-0 h-[72%] bg-gradient-to-t from-black/85 via-black/45 to-transparent transition-all duration-500 group-hover:from-black/95" />
 
-              {/* Story details */}
               <div className="relative z-10 mt-auto w-full p-5 text-white sm:p-6 md:p-7">
                 <div className="mb-4 h-px w-9 bg-white/80 transition-all duration-300 group-hover:w-16" />
 
@@ -241,10 +257,9 @@ export default function PartnershipStories() {
         </div>
       )}
 
-      {/* Original reading modal — styling and layout preserved */}
+      {/* Original reading modal */}
       {selectedStory && (
         <div className="fixed inset-0 z-[9999] flex flex-col overflow-hidden bg-[#0c0a09]/95 backdrop-blur-2xl animate-in fade-in duration-300">
-          {/* Header bar */}
           <header className="flex w-full shrink-0 items-center justify-between border-b border-white/10 bg-black/40 px-6 py-5 backdrop-blur-md sm:px-12">
             <div className="flex items-center gap-3">
               <span className="h-2 w-2 animate-pulse rounded-full bg-burgundy-primary" />
@@ -265,7 +280,6 @@ export default function PartnershipStories() {
             </button>
           </header>
 
-          {/* Scrollable reading area */}
           <div className="flex-1 overflow-y-auto px-4 py-8 sm:py-12">
             <div className="mx-auto max-w-4xl space-y-8">
               <div className="space-y-3 border-b border-white/10 pb-6 text-center lg:text-left">
@@ -311,7 +325,6 @@ export default function PartnershipStories() {
                 </div>
               )}
 
-              {/* Impact gallery */}
               {galleryImages.length > 0 && (
                 <div className="space-y-6 border-t border-white/15 pt-10">
                   <div className="flex items-center justify-between">
@@ -345,7 +358,6 @@ export default function PartnershipStories() {
             </div>
           </div>
 
-          {/* Original footer */}
           <footer className="w-full shrink-0 border-t border-white/10 bg-black/80 px-6 py-4 text-center text-xs uppercase tracking-widest text-white/40">
             God bless you for partnering with us to impact lives for Christ!
           </footer>

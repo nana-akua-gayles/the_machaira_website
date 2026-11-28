@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 
 import DevotionalHero from "./devotionalFeatures/DevotionalHero";
@@ -10,6 +11,37 @@ import {
   getDevotionalByDate,
   getRecentDevotionals,
 } from "../../lib/devotionalService";
+
+// ==========================================
+// RESPONSIVE VIEWPORT
+// ==========================================
+
+function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = useState(
+    () => typeof window !== "undefined" && window.innerWidth >= 1024
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 1024px)");
+
+    const handleChange = (event) => {
+      setIsDesktop(event.matches);
+    };
+
+    setIsDesktop(media.matches);
+    media.addEventListener("change", handleChange);
+
+    return () => {
+      media.removeEventListener("change", handleChange);
+    };
+  }, []);
+
+  return isDesktop;
+}
+
+// ==========================================
+// GHANA DATE
+// ==========================================
 
 function getTodayDate() {
   const formatter = new Intl.DateTimeFormat("en-CA", {
@@ -32,10 +64,14 @@ function getTodayDate() {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-function Devotional() {
-  const [devotional, setDevotional] = useState(null);
+// ==========================================
+// DEVOTIONAL PAGE
+// ==========================================
 
-  // Always start with today's calendar date.
+function Devotional() {
+  const isDesktop = useIsDesktop();
+
+  const [devotional, setDevotional] = useState(null);
   const [selectedDate, setSelectedDate] = useState(getTodayDate());
 
   const [loading, setLoading] = useState(true);
@@ -43,7 +79,13 @@ function Devotional() {
 
   const [recentDevotionals, setRecentDevotionals] = useState([]);
 
+  // ==========================================
+  // LOAD TODAY'S DEVOTIONAL
+  // ==========================================
+
   useEffect(() => {
+    let active = true;
+
     async function loadTodaysDevotional() {
       try {
         setLoading(true);
@@ -51,33 +93,61 @@ function Devotional() {
 
         const data = await getTodaysDevotional();
 
+        if (!active) return;
+
         setSelectedDate(getTodayDate());
         setDevotional(data);
       } catch (err) {
         console.error("DEVOTIONAL LOAD FAILED:", err);
-        setError("Unable to load today's devotional.");
+
+        if (active) {
+          setError("Unable to load today's devotional.");
+        }
       } finally {
-        setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     }
 
     loadTodaysDevotional();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
+  // ==========================================
+  // LOAD RECENT DEVOTIONALS
+  // ==========================================
+
   useEffect(() => {
+    let active = true;
+
     async function loadRecentDevotionals() {
       try {
-        // Fetch a couple extra so we can drop today's episode from
-        // the list (it's already shown above) and still land on 6.
+        // Fetch six records, then remove today's devotional
+        // because it is already displayed in the hero.
         const data = await getRecentDevotionals(6);
-        setRecentDevotionals(data);
+
+        if (active) {
+          setRecentDevotionals(data);
+        }
       } catch (err) {
         console.error("RECENT DEVOTIONALS LOAD FAILED:", err);
       }
     }
 
     loadRecentDevotionals();
+
+    return () => {
+      active = false;
+    };
   }, []);
+
+  // ==========================================
+  // DATE SELECTION
+  // ==========================================
 
   async function handleDateSelect(date) {
     try {
@@ -87,6 +157,7 @@ function Devotional() {
       setSelectedDate(date);
 
       const data = await getDevotionalByDate(date);
+
       setDevotional(data);
     } catch (err) {
       console.error("DATE DEVOTIONAL LOAD FAILED:", err);
@@ -96,9 +167,17 @@ function Devotional() {
     }
   }
 
+  // ==========================================
+  // RECENT DEVOTIONALS
+  // ==========================================
+
   const recentToShow = recentDevotionals
     .filter((item) => item.id !== devotional?.id)
     .slice(0, 6);
+
+  // ==========================================
+  // RENDER
+  // ==========================================
 
   return (
     <main className="devotional-page bg-white">
@@ -111,14 +190,18 @@ function Devotional() {
           onDateSelect={handleDateSelect}
         />
 
-        <div className="pointer-events-none absolute right-8 top-16 z-20 hidden lg:block lg:right-10">
-          <div className="pointer-events-auto">
-            <DevotionalExperience />
+        {/* Desktop experience panel */}
+        {isDesktop && (
+          <div className="pointer-events-none absolute right-8 top-16 z-20 lg:right-10">
+            <div className="pointer-events-auto">
+              <DevotionalExperience />
+            </div>
           </div>
-        </div>
+        )}
       </section>
 
-      <div className="lg:hidden"><DevotionalExperience /></div>
+      {/* Mobile experience panel */}
+      {!isDesktop && <DevotionalExperience />}
 
       <DevotionalRecentList devotionals={recentToShow} />
 

@@ -21,9 +21,8 @@ function PreviousDevotionalItem({ devotional, viewMode = "list" }) {
     : "";
 
   const description =
-    excerpt ||
-    pure_content?.replace(/\s+/g, " ").trim().slice(0, 150) ||
-    "Explore this devotional and spend time reflecting on God's Word.";
+  excerpt ||
+  "Explore this devotional and spend time reflecting on God's Word.";
 
   const isGrid = viewMode === "grid";
 

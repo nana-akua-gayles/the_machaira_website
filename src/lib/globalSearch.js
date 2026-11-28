@@ -1,7 +1,11 @@
 
 import { supabase } from "../lib/supabaseClient";
+import { cachedQuery } from "../lib/queryCache";
+import { ensureDevotionalCacheFresh } from "../lib/devotionalCacheVersion";
+import { ensureSiteContentCacheFresh } from "../lib/siteContentCacheVersion";
 
 const PAGE_SIZE = 30;
+const SEARCH_CACHE_TTL = 5 * 60 * 1000;
 
 function cleanSearchTerm(value) {
   return value
@@ -23,31 +27,53 @@ export async function searchAllContent(searchText, page = 0) {
     };
   }
 
-  const from = page * PAGE_SIZE;
+  const safePage = Math.max(0, Math.floor(Number(page) || 0));
+
+  const from = safePage * PAGE_SIZE;
   const to = from + PAGE_SIZE - 1;
 
-  const { data, error, count } = await supabase
-    .from("devotionals")
-    .select(
-      "id, title, category, excerpt, created_at, flyer_url",
-      { count: "exact" }
-    )
-    .ilike("title", `%${term}%`)
-    .order("created_at", { ascending: false })
-    .range(from, to);
+  const cacheKey = `search:devotionals:${JSON.stringify({
+    term: term.toLowerCase(),
+    page: safePage,
+  })}`;
 
-  if (error) {
-    console.error("Devotional search failed:", error);
-    throw error;
-  }
+  // Verify both devotional and general site content versions.
+  await Promise.all([
+    ensureDevotionalCacheFresh(),
+    ensureSiteContentCacheFresh(),
+  ]);
 
-  const devotionals = data ?? [];
+  return cachedQuery(
+    cacheKey,
+    async () => {
+      const { data, error, count } = await supabase
+        .from("devotionals")
+        .select(
+          "id, title, category, excerpt, created_at, flyer_url",
+          { count: "exact" }
+        )
+        .ilike("title", `%${term}%`)
+        .order("created_at", { ascending: false })
+        .range(from, to);
 
-  return {
-    devotionals,
-    articles: [],
-    featuredArticles: [],
-    forumPosts: [],
-    hasMore: from + devotionals.length < (count ?? 0),
-  };
+      if (error) {
+        console.error("Devotional search failed:", error);
+        throw error;
+      }
+
+      const devotionals = data ?? [];
+
+      return {
+        devotionals,
+        articles: [],
+        featuredArticles: [],
+        forumPosts: [],
+        hasMore: from + devotionals.length < (count ?? 0),
+      };
+    },
+    {
+      ttl: SEARCH_CACHE_TTL,
+      persist: true,
+    }
+  );
 }

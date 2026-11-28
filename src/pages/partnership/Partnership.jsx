@@ -1,6 +1,9 @@
+
 import { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { supabase } from '../../lib/supabaseClient'; 
+import { supabase } from '../../lib/supabaseClient';
+import { cachedQuery } from '../../lib/queryCache';
+import { ensureSiteContentCacheFresh } from '../../lib/siteContentCacheVersion';
 import WaysToPartner from './WaysToPartner';
 import PartnershipStories from './PartnershipStories';
 import BecomePartner from './BecomePartner';
@@ -13,26 +16,45 @@ export default function Partnership() {
   const [isPaused, setIsPaused] = useState(false);
 
   useEffect(() => {
+    let active = true;
+
     async function fetchHeroImages() {
       try {
-        const { data, error } = await supabase
-          .from('partnership_cards')
-          .select('image_url');
+        await ensureSiteContentCacheFresh();
 
-        if (error) {
-          console.error('Error fetching images:', error.message);
-        } else if (data && data.length > 0) {
-          const urls = data.map((item) => ({ publicUrl: item.image_url }));
+        const data = await cachedQuery(
+          'site-content:partnership-cards',
+          async () => {
+            const { data, error } = await supabase
+              .from('partnership_cards')
+              .select('image_url');
+
+            if (error) throw error;
+
+            return data || [];
+          },
+          { ttl: Infinity, persist: true }
+        );
+
+        if (active) {
+          const urls = data.map((item) => ({
+            publicUrl: item.image_url,
+          }));
+
           setHeroImages(urls);
         }
       } catch (err) {
-        console.error('Unexpected error:', err);
+        console.error('Error fetching partnership images:', err.message);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
     fetchHeroImages();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Automatic Smooth Sliding Effect
@@ -40,25 +62,31 @@ export default function Partnership() {
     if (heroImages.length <= 1 || isPaused) return;
 
     const interval = setInterval(() => {
-      setCurrentIndex((prevIndex) => (prevIndex === heroImages.length - 1 ? 0 : prevIndex + 1));
+      setCurrentIndex((prevIndex) =>
+        prevIndex === heroImages.length - 1 ? 0 : prevIndex + 1
+      );
     }, 4500);
 
     return () => clearInterval(interval);
   }, [heroImages.length, isPaused]);
 
   const nextSlide = () => {
-    setCurrentIndex((prevIndex) => (prevIndex === heroImages.length - 1 ? 0 : prevIndex + 1));
+    setCurrentIndex((prevIndex) =>
+      prevIndex === heroImages.length - 1 ? 0 : prevIndex + 1
+    );
   };
 
   const prevSlide = () => {
-    setCurrentIndex((prevIndex) => (prevIndex === 0 ? heroImages.length - 1 : prevIndex - 1));
+    setCurrentIndex((prevIndex) =>
+      prevIndex === 0 ? heroImages.length - 1 : prevIndex - 1
+    );
   };
 
   return (
     <div className="min-h-screen bg-parchment text-charcoal-text flex flex-col">
-      
+
       {/* 1. HERO CAROUSEL SECTION */}
-      <section 
+      <section
         className="relative w-full h-[68svh] min-h-[470px] max-h-[780px] md:h-120 md:min-h-0 bg-navy-dark overflow-hidden group"
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
@@ -78,7 +106,9 @@ export default function Partnership() {
               <div
                 key={index}
                 className={`absolute inset-0 transition-opacity duration-1000 ease-in-out w-full h-full ${
-                  index === currentIndex ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
+                  index === currentIndex
+                    ? 'opacity-100 z-10'
+                    : 'opacity-0 z-0 pointer-events-none'
                 }`}
               >
                 <img
@@ -90,9 +120,16 @@ export default function Partnership() {
             ))}
 
             <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-t from-[#101A2B]/80 via-transparent to-[#101A2B]/10" />
+
             <div className="absolute left-0 bottom-0 right-0 z-30 bg-white/15 h-[2px]">
-              {!isPaused && <div key={currentIndex} className="partnership-hero-progress" />}
+              {!isPaused && (
+                <div
+                  key={currentIndex}
+                  className="partnership-hero-progress"
+                />
+              )}
             </div>
+
             {/* Chevron Navigation Controls */}
             <button
               onClick={prevSlide}
@@ -128,7 +165,6 @@ export default function Partnership() {
           </>
         )}
       </section>
-
 
       {/* 3. OTHER SECTIONS */}
       <PartnershipStories />

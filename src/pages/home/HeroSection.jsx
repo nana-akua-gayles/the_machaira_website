@@ -1,7 +1,8 @@
 
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '../../lib/supabaseClient';
+import { cachedQuery } from '../../lib/queryCache';
+import { ensureHeroSlidesCacheFresh } from '../../lib/heroSlidesCacheVersion';
 import localFallbackImage from '../../assets/images/book1.png';
 
 export default function HeroSection() {
@@ -17,24 +18,27 @@ export default function HeroSection() {
 
     async function fetchSlides() {
       try {
-        const { data, error } = await supabase
-          .from('hero_slides')
-          .select(`
-            id,
-            title_first,
-            title_highlight,
-            title_rest,
-            description,
-            testimony,
-            testimony_second,
-            image,
-            devotional_id
-          `)
-          .order('created_at', { ascending: true });
+        await ensureHeroSlidesCacheFresh();
 
-        if (error) throw error;
+        const data = await cachedQuery(
+          'home:hero-slides',
+          async () => {
+            const { data, error } = await supabase
+              .from('hero_slides')
+              .select('*')
+              .order('created_at', { ascending: true });
 
-        if (active && data?.length) {
+            if (error) throw error;
+
+            return data ?? [];
+          },
+          {
+            ttl: Infinity,
+            persist: true,
+          }
+        );
+
+        if (active) {
           setSlides(data);
         }
       } catch (err) {
@@ -122,7 +126,6 @@ export default function HeroSection() {
   return (
     <div className="relative w-full min-w-0">
       <section className="relative isolate flex min-h-[560px] w-full min-w-0 items-end overflow-hidden bg-black sm:min-h-[600px] lg:min-h-[640px] lg:items-center xl:min-h-[680px]">
-        {/* Background image */}
         <img
           key={bannerImage}
           src={bannerImage}
@@ -136,10 +139,8 @@ export default function HeroSection() {
           }`}
         />
 
-        {/* Dark overlay for text readability */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/60 to-black/25 lg:bg-gradient-to-r lg:from-black/85 lg:via-black/55 lg:to-black/10" />
 
-        {/* Main content */}
         <div className="relative z-10 mx-auto grid w-full max-w-[1440px] min-w-0 grid-cols-1 items-end gap-8 px-5 pb-16 pt-24 sm:px-8 sm:pb-16 sm:pt-28 md:px-12 lg:grid-cols-12 lg:items-center lg:gap-6 lg:px-10 lg:py-20 xl:gap-10 xl:px-16 2xl:px-20">
           <div className="min-w-0 max-w-full lg:col-span-8 xl:col-span-7">
             <div
@@ -205,7 +206,6 @@ export default function HeroSection() {
               </div>
             </div>
 
-            {/* Testimonies without glassmorphism */}
             <div className="mt-7 hidden w-full max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2 lg:grid">
               {currentTestimonies.map((item, index) => (
                 <div
@@ -231,11 +231,9 @@ export default function HeroSection() {
             </div>
           </div>
 
-          {/* Flexible image space on desktop */}
           <div className="hidden min-w-0 lg:col-span-4 lg:block xl:col-span-5" />
         </div>
 
-        {/* Slide indicators */}
         {slides.length > 1 && (
           <div className="absolute bottom-4 right-4 z-20 flex max-w-[calc(100%-2rem)] flex-wrap items-center justify-end gap-2 sm:bottom-6 sm:right-8 lg:bottom-8 lg:right-10 xl:right-12">
             {slides.map((_, index) => (

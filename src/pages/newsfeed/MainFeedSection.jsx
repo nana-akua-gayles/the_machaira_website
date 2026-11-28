@@ -1,16 +1,22 @@
+
 import { useState, useEffect } from "react";
-import { Loader2} from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient";
+import { cachedQuery } from "../../lib/queryCache";
+import { ensureSiteContentCacheFresh } from "../../lib/siteContentCacheVersion";
 
 const categories = [
-  { label: "All Updates"},
+  { label: "All Updates" },
   { label: "Announcements", dbValue: "ANNOUNCEMENTS" },
   { label: "Teachings", dbValue: "TEACHINGS" },
   { label: "Testimonies", dbValue: "TESTIMONIES" },
   { label: "Events", dbValue: "EVENTS" },
 ];
 
-export default function MainFeedSection({ onSelectStory }) {
+export default function MainFeedSection({
+  onSelectStory,
+  onArticlesLoaded,
+}) {
   const [activeCategory, setActiveCategory] = useState("All Updates");
   const [articles, setArticles] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -24,34 +30,50 @@ export default function MainFeedSection({ onSelectStory }) {
         setLoading(true);
         setError(null);
 
-        let query = supabase
-          .from("articles")
-          .select("id, title, category, body, created_at, image_url")
-          .order("created_at", { ascending: false })
-          .limit(3);
+        await ensureSiteContentCacheFresh();
 
-        if (activeCategory !== "All Updates") {
-          const selectedCat = categories.find(
-            (category) => category.label === activeCategory
-          );
+        const selectedCat = categories.find(
+          (category) => category.label === activeCategory
+        );
 
-          if (selectedCat?.dbValue) {
-            query = query.eq("category", selectedCat.dbValue);
+        const categoryValue = selectedCat?.dbValue || "ALL";
+        const cacheKey = `site-content:articles:main-feed:${categoryValue}`;
+
+        const data = await cachedQuery(
+          cacheKey,
+          async () => {
+            let query = supabase
+              .from("articles")
+              .select("id, title, category, body, created_at, image_url")
+              .order("created_at", { ascending: false })
+              .limit(3);
+
+            if (selectedCat?.dbValue) {
+              query = query.eq("category", selectedCat.dbValue);
+            }
+
+            const { data, error: fetchError } = await query;
+
+            if (fetchError) throw fetchError;
+
+            return data || [];
+          },
+          {
+            ttl: Infinity,
+            persist: true,
           }
-        }
-
-        const { data, error: fetchError } = await query;
-
-        if (fetchError) throw fetchError;
+        );
 
         if (!cancelled) {
-          setArticles(data || []);
+          setArticles(data);
+          onArticlesLoaded?.(data.map((article) => article.id));
         }
       } catch (err) {
         console.error("Error fetching articles:", err.message);
 
         if (!cancelled) {
           setError("Failed to load feed updates. Please try again later.");
+          onArticlesLoaded?.([]);
         }
       } finally {
         if (!cancelled) {
@@ -65,7 +87,7 @@ export default function MainFeedSection({ onSelectStory }) {
     return () => {
       cancelled = true;
     };
-  }, [activeCategory]);
+  }, [activeCategory, onArticlesLoaded]);
 
   return (
     <div className="min-w-0">
@@ -74,7 +96,6 @@ export default function MainFeedSection({ onSelectStory }) {
         aria-label="Filter stories by category"
       >
         {categories.map((item) => {
-          // const Icon = item.icon;
           const selected = activeCategory === item.label;
 
           return (
@@ -138,8 +159,7 @@ export default function MainFeedSection({ onSelectStory }) {
                     className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
                   />
                 ) : (
-                  <div className="h-full grid place-content-center text-[#4D5057]">
-                  </div>
+                  <div className="h-full grid place-content-center text-[#4D5057]" />
                 )}
               </div>
 

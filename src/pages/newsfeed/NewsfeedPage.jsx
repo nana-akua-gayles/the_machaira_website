@@ -1,36 +1,64 @@
-import { useState, useEffect } from "react";
+
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowUpRight, ArrowLeft, X } from "lucide-react";
 import MainFeedSection from "./MainFeedSection";
 import AllArticlesArchive from "./AllArticlesArchive";
 import { supabase } from "../../lib/supabaseClient";
 import ApostlesImage from "../../assets/images/Apostle2.jpg";
+import { cachedQuery } from "../../lib/queryCache";
+import { ensureSiteContentCacheFresh } from "../../lib/siteContentCacheVersion";
 
 export default function NewsfeedPage() {
   const [featuredStory, setFeaturedStory] = useState(null);
   const [activeStory, setActiveStory] = useState(null);
   const [loadingHero, setLoadingHero] = useState(true);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [mainFeedIds, setMainFeedIds] = useState([]);
 
   const location = useLocation();
   const navigate = useNavigate();
 
+  const handleMainFeedLoaded = useCallback((ids) => {
+    setMainFeedIds(ids);
+  }, []);
+
+  const archiveExcludeIds = useMemo(
+  () => mainFeedIds.filter((id) => /^\d+$/.test(String(id))),
+  [mainFeedIds]
+);
+
   useEffect(() => {
+    let active = true;
+
     async function fetchFeaturedStory() {
       try {
         setLoadingHero(true);
 
-        const { data, error } = await supabase
-          .from("featured_articles")
-          .select(
-            "id, title, subtitle, body, is_active, created_at"
-          )
-          .eq("is_active", true)
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
+        await ensureSiteContentCacheFresh();
 
-        if (error) throw error;
+        const data = await cachedQuery(
+          "site-content:featured-articles:newsfeed-hero",
+          async () => {
+            const { data, error } = await supabase
+              .from("featured_articles")
+              .select("id, title, subtitle, body, is_active, created_at")
+              .eq("is_active", true)
+              .order("created_at", { ascending: false })
+              .limit(1)
+              .maybeSingle();
+
+            if (error) throw error;
+
+            return data;
+          },
+          {
+            ttl: Infinity,
+            persist: true,
+          }
+        );
+
+        if (!active) return;
 
         if (data) {
           setFeaturedStory({
@@ -42,15 +70,21 @@ export default function NewsfeedPage() {
             isFeatured: true,
             created_at: data.created_at,
           });
+        } else {
+          setFeaturedStory(null);
         }
       } catch (err) {
         console.error("Error fetching featured article:", err.message);
       } finally {
-        setLoadingHero(false);
+        if (active) setLoadingHero(false);
       }
     }
 
     fetchFeaturedStory();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Open an article selected from the global Navbar search.
@@ -63,38 +97,50 @@ export default function NewsfeedPage() {
 
     async function fetchSelectedArticle() {
       try {
-        let article;
-        
-        if (selectedResult.isFeatured) {
-          const { data, error } = await supabase
-            .from("featured_articles")
-            .select("id, title, subtitle, body, created_at")
-            .eq("id", selectedResult.id)
-            .maybeSingle();
+        await ensureSiteContentCacheFresh();
 
-          if (error) throw error;
-          article = data
-            ? {
-                ...data,
-                image_url: ApostlesImage,
-                isFeatured: true,
-              }
-            : null;
-        } else {
-          const { data, error } = await supabase
-            .from("articles")
-            .select("id, title, category, body, image_url, created_at")
-            .eq("id", selectedResult.id)
-            .maybeSingle();
+        const isFeatured = Boolean(selectedResult.isFeatured);
 
-          if (error) throw error;
-          article = data
-            ? {
-                ...data,
-                isFeatured: false,
-              }
-            : null;
-        }
+        const cacheKey = isFeatured
+          ? `site-content:featured-article:${selectedResult.id}`
+          : `site-content:article:${selectedResult.id}`;
+
+        const article = await cachedQuery(
+          cacheKey,
+          async () => {
+            const { data, error } = isFeatured
+              ? await supabase
+                  .from("featured_articles")
+                  .select("id, title, subtitle, body, created_at")
+                  .eq("id", selectedResult.id)
+                  .maybeSingle()
+              : await supabase
+                  .from("articles")
+                  .select("id, title, category, body, image_url, created_at")
+                  .eq("id", selectedResult.id)
+                  .maybeSingle();
+
+            if (error) throw error;
+
+            if (!data) return null;
+
+            return {
+              ...data,
+              ...(isFeatured
+                ? {
+                    image_url: ApostlesImage,
+                    isFeatured: true,
+                  }
+                : {
+                    isFeatured: false,
+                  }),
+            };
+          },
+          {
+            ttl: Infinity,
+            persist: true,
+          }
+        );
 
         if (cancelled) return;
 
@@ -109,7 +155,6 @@ export default function NewsfeedPage() {
         }
       } finally {
         if (!cancelled) {
-          // Clear the navigation state so refreshing does not reopen the article.
           navigate(location.pathname, {
             replace: true,
             state: null,
@@ -254,11 +299,17 @@ export default function NewsfeedPage() {
             className="lg:col-span-7 min-w-0"
             aria-label="Latest updates"
           >
-            <MainFeedSection onSelectStory={handleSelectStory} />
+            <MainFeedSection
+              onSelectStory={handleSelectStory}
+              onArticlesLoaded={handleMainFeedLoaded}
+            />
           </section>
         </div>
 
-        <AllArticlesArchive onSelectStory={handleSelectStory} />
+        <AllArticlesArchive
+          onSelectStory={handleSelectStory}
+          excludeIds={archiveExcludeIds}
+        />
       </div>
 
       {/* EXISTING FULL-SCREEN ARTICLE READER */}

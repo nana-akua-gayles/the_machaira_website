@@ -1,8 +1,9 @@
-
 import { useState, useEffect } from 'react';
 import { motion, useScroll, useTransform, useSpring } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabaseClient';
+import { cachedQuery } from '../../lib/queryCache';
+import { ensureSiteContentCacheFresh } from '../../lib/siteContentCacheVersion';
 
 export default function NewsfeedSection({ onSelectStory }) {
   const navigate = useNavigate();
@@ -54,97 +55,109 @@ export default function NewsfeedSection({ onSelectStory }) {
     });
   };
 
-  useEffect(() => {
-    let isMounted = true;
+useEffect(() => {
+  let isMounted = true;
 
-    async function fetchNewsData() {
-      try {
-        setLoading(true);
-        setError(null);
+  async function fetchNewsData() {
+    try {
+      setLoading(true);
+      setError(null);
 
-        // Fetch only the latest active featured article.
-        const featuredQuery = supabase
-          .from('featured_articles')
-          .select(
-            'id, title, subtitle, body, hero_image_url, is_active, published_at, created_at'
-          )
-          .eq('is_active', true)
-          .order('published_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
+      await ensureSiteContentCacheFresh();
 
-        // Fetch only the latest five regular articles.
-        const articlesQuery = supabase
-          .from('articles')
-          .select('id, title, body, image_url, created_at, category')
-          .order('created_at', {
-            ascending: false,
-            nullsFirst: false
-          })
-          .order('id', { ascending: false })
-          .limit(5);
+      const [featuredData, articles] = await Promise.all([
+        cachedQuery(
+          'site-content:featured-articles:latest-active',
+          async () => {
+            const { data, error } = await supabase
+              .from('featured_articles')
+              .select(
+                'id, title, subtitle, body, hero_image_url, is_active, published_at, created_at'
+              )
+              .eq('is_active', true)
+              .order('published_at', { ascending: false })
+              .limit(1)
+              .maybeSingle();
 
-        const [featuredRes, articlesRes] = await Promise.all([
-          featuredQuery,
-          articlesQuery
-        ]);
+            if (error) throw error;
 
-        if (featuredRes.error) throw featuredRes.error;
-        if (articlesRes.error) throw articlesRes.error;
+            return data;
+          },
+          {
+            ttl: Infinity,
+            persist: true,
+          }
+        ),
 
-        if (!isMounted) return;
+        cachedQuery(
+          'site-content:articles:latest-five',
+          async () => {
+            const { data, error } = await supabase
+              .from('articles')
+              .select('id, title, body, image_url, created_at, category')
+              .order('created_at', {
+                ascending: false,
+                nullsFirst: false,
+              })
+              .order('id', { ascending: false })
+              .limit(5);
 
-        // Prepare the featured article.
-        const featuredData = featuredRes.data
-          ? {
-              ...featuredRes.data,
-              displayDate: formatDate(
-                featuredRes.data.published_at ||
-                featuredRes.data.created_at
-              ),
-              isFeatured: true
-            }
-          : null;
+            if (error) throw error;
 
-        setTopStory(featuredData);
+            return data ?? [];
+          },
+          {
+            ttl: Infinity,
+            persist: true,
+          }
+        ),
+      ]);
 
-        // Prepare regular articles.
-        const articles = (articlesRes.data || []).map((item) => ({
-          ...item,
-          displayDate: formatDate(item.created_at),
-          isFeatured: false
-        }));
+      if (!isMounted) return;
 
-        // First three articles appear in the middle section.
-        setMiddleStories(articles.slice(0, 3));
+      const featuredStory = featuredData
+        ? {
+            ...featuredData,
+            displayDate: formatDate(
+              featuredData.published_at || featuredData.created_at
+            ),
+            isFeatured: true,
+          }
+        : null;
 
-        // Remaining two articles appear in the side section.
-        setSideNews(articles.slice(3, 5));
+      setTopStory(featuredStory);
 
-        // Latest five articles appear in the headlines ticker.
-        setTickerItems(articles.slice(0, 5));
-      } catch (err) {
-        console.error(
-          'Error fetching news from Supabase:',
-          err.message
-        );
+      const formattedArticles = articles.map((item) => ({
+        ...item,
+        displayDate: formatDate(item.created_at),
+        isFeatured: false,
+      }));
 
-        if (isMounted) {
-          setError(err.message);
-        }
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
+      setMiddleStories(formattedArticles.slice(0, 3));
+      setSideNews(formattedArticles.slice(3, 5));
+      setTickerItems(formattedArticles.slice(0, 5));
+    } catch (err) {
+      console.error(
+        'Error fetching news from Supabase:',
+        err.message
+      );
+
+      if (isMounted) {
+        setError(err.message);
+      }
+    } finally {
+      if (isMounted) {
+        setLoading(false);
       }
     }
+  }
 
-    fetchNewsData();
+  fetchNewsData();
 
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  return () => {
+    isMounted = false;
+  };
+}, []);
 
   const { scrollYProgress } = useScroll();
 
