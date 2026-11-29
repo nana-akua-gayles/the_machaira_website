@@ -33,7 +33,7 @@ export default function RecentDevotionalSection({ recentDevotional, formattedDat
   const displayedText = fullText.slice(0, charCount);
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 my-8 font-sans">
+    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 my-8">
       <div className="space-y-4">
         
         {/* Header Label, Title & Date */}

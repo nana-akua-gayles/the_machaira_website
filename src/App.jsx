@@ -42,6 +42,8 @@ import Testimonials from "./pages/testimonials/Testimonials";
 // SUBSCRIPTION
 import Subscribe from "./pages/Subscribe";
 
+import AnalyticsDashboard from "./pages/AnalyticsDashboard";
+
 function App() {
   return (
     <AuthProvider>
@@ -87,6 +89,9 @@ function App() {
 
             {/* Subscription */}
             <Route path="/subscribe" element={<Subscribe />} />
+
+            {/* Analytics */}
+            <Route path="/analytics" element={<AnalyticsDashboard />} />
 
           </Route>
         </Routes>

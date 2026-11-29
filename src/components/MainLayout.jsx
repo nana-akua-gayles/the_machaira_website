@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import Navbar from "./Navbar";
@@ -9,12 +9,22 @@ import DevotionalOverlay from "./DevotionalOverlay";
 import NewsletterAnnouncement from "./NewsletterAnnouncement";
 
 import { getTodaysDevotional } from "../lib/devotionalService";
+import { trackPageView } from "../lib/analytics";
 
 import "./componentStylesheet/MainLayout.css";
 
 function MainLayout() {
   const location = useLocation();
   const navigate = useNavigate();
+
+  // ==========================================
+  // ANALYTICS TRACKING
+  // ==========================================
+
+  useEffect(() => {
+    trackPageView(location.pathname);
+  }, [location.pathname]);
+
 
   // ==========================================
   // WELCOME MODAL
@@ -50,7 +60,6 @@ function MainLayout() {
 
   // ==========================================
   // FETCH TODAY'S DEVOTIONAL
-  // Uses the shared devotional cache
   // ==========================================
 
   const handleTodayEpisode = async () => {
@@ -84,12 +93,10 @@ function MainLayout() {
 
       <Footer />
 
-      {/* Persistent Daily Devotional Prompt Overlay */}
       <DevotionalOverlay
         onReadDevotional={handleTodayEpisode}
       />
 
-      {/* Welcome Modal */}
       {showWelcomeModal && (
         <WelcomeModal
           onSelectEpisode={handleSelectEpisode}

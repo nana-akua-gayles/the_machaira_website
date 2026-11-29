@@ -10,6 +10,7 @@ let nextCheckAt = 0;
 let pendingVersionCheck = null;
 let tabVersion = null;
 let storageListenerAttached = false;
+let versionChangeToken = 0;
 
 async function clearDevotionalCaches() {
   await invalidateCachePrefix("devotionals:");
@@ -27,6 +28,7 @@ function attachStorageListener() {
   window.addEventListener("storage", (event) => {
     if (event.key !== VERSION_STORAGE_KEY) return;
 
+    versionChangeToken++;
     tabVersion = event.newValue;
 
     void clearDevotionalCaches();
@@ -46,7 +48,9 @@ export async function ensureDevotionalCacheFresh() {
 
   attachStorageListener();
 
-  pendingVersionCheck = (async () => {
+  const checkToken = versionChangeToken;
+
+  const check = (async () => {
     try {
       const { data, error } = await supabase
         .from("devotional_content_version")
@@ -55,6 +59,9 @@ export async function ensureDevotionalCacheFresh() {
         .single();
 
       if (error) throw error;
+
+      // Ignore an outdated response if another tab changed the version.
+      if (checkToken !== versionChangeToken) return;
 
       const currentVersion = String(data.version);
 
@@ -65,13 +72,16 @@ export async function ensureDevotionalCacheFresh() {
           VERSION_STORAGE_KEY
         );
       } catch {
-        // Continue using the in-memory version if storage is unavailable.
+        // Continue without persistent version storage.
       }
 
       const previousVersion = tabVersion ?? savedVersion;
 
       if (previousVersion !== currentVersion) {
         await clearDevotionalCaches();
+
+        // Don't overwrite a newer version received during invalidation.
+        if (checkToken !== versionChangeToken) return;
 
         tabVersion = currentVersion;
 
@@ -94,12 +104,17 @@ export async function ensureDevotionalCacheFresh() {
         error
       );
 
-      // Keep existing cached content and retry after a short delay.
       nextCheckAt = Date.now() + RETRY_INTERVAL;
-    } finally {
-      pendingVersionCheck = null;
     }
   })();
 
-  return pendingVersionCheck;
+  pendingVersionCheck = check;
+
+  try {
+    return await check;
+  } finally {
+    if (pendingVersionCheck === check) {
+      pendingVersionCheck = null;
+    }
+  }
 }

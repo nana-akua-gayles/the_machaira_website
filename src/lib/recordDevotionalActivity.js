@@ -1,5 +1,6 @@
 
 import { supabase } from "./supabaseClient";
+import { getAnalyticsVisitorId } from "./analytics";
 
 export const STREAK_EVENT = "machaira:streak-updated";
 export const MONTHLY_ACTIVITY_EVENT = "machaira:monthly-activity-updated";
@@ -56,6 +57,54 @@ function saveReadDay(userId, dateStr) {
   }
 }
 
+
+async function recordGuestDevotionalRead(episodeNumber) {
+  const visitorId = getAnalyticsVisitorId();
+
+  if (!visitorId) {
+    console.error("[guest reading] visitor ID unavailable");
+    return null;
+  }
+
+  const devotionalDate = getGhanaDateString();
+
+  try {
+    const { error } = await supabase
+      .from("devotional_guest_reads")
+      .insert({
+        visitor_id: visitorId,
+        devotional_date: devotionalDate,
+        episode_number: episodeNumber,
+      });
+
+    // A duplicate means this browser has already been counted today.
+    if (error?.code === "23505") {
+      console.log("[guest reading] already recorded for today");
+
+      return {
+        guest: true,
+        alreadyRecorded: true,
+        devotionalDate,
+        episodeNumber,
+      };
+    }
+
+    if (error) throw error;
+
+    console.log("[guest reading] recorded successfully");
+
+    return {
+      guest: true,
+      devotionalDate,
+      episodeNumber,
+    };
+  } catch (error) {
+    console.error("[guest reading] recording failed:", error);
+    return null;
+  }
+}
+
+
 export async function recordDevotionalActivity(publishedAt, episodeNumber) {
   if (!isTodaysDevotional(publishedAt)) {
     console.log("[devotional activity] skipped: not today's devotional");
@@ -72,25 +121,25 @@ export async function recordDevotionalActivity(publishedAt, episodeNumber) {
     return null;
   }
 
-  let user;
+ let user = null;
 
-  try {
-    const {
-      data: { user: authenticatedUser },
-      error: authError,
-    } = await supabase.auth.getUser();
+try {
+  const {
+    data: { session },
+    error: authError,
+  } = await supabase.auth.getSession();
 
-    if (authError) throw authError;
+  if (authError) throw authError;
 
-    if (!authenticatedUser) {
-      console.warn("[devotional activity] skipped: not logged in");
-      return null;
-    }
+  user = session?.user ?? null;
+} catch (error) {
+  console.error("[devotional activity] authentication check failed:", error);
+  return null;
+}
 
-    user = authenticatedUser;
-  } catch (error) {
-    console.error("[devotional activity] authentication failed:", error);
-    return null;
+  // Guests are tracked separately and never affect registered-user streaks.
+  if (!user) {
+    return recordGuestDevotionalRead(normalizedEpisodeNumber);
   }
 
   let monthlyData = null;
@@ -150,9 +199,6 @@ export async function recordDevotionalActivity(publishedAt, episodeNumber) {
     console.error("[streak] failed:", error);
   }
 
-  // Return null if either operation failed.
-  // Both operations are safe to retry because their database
-  // functions prevent duplicate daily activity.
   if (monthlyError || streakError) {
     console.error(
       "[devotional activity] incomplete recording. A retry is safe."
