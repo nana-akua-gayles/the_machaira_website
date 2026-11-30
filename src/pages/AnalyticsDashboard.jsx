@@ -673,7 +673,7 @@ function AnalyticsDashboard() {
       [],
       ["03. COMMUNITY"],
       ["Measure", "Total"],
-      ["Registered members", users?.total_users || 0],
+      ["Logged-in Users", users?.total_users || 0],
       ["New members in the last 30 days", users?.new_users_30_days || 0],
       ["Members active today", users?.daily_active_users || 0],
       ["Members active this week", users?.weekly_active_users || 0],
@@ -892,7 +892,7 @@ function AnalyticsDashboard() {
                     value={traffic?.sessions}
                   />
                   <MetricCard
-                    label="Registered members"
+                    label="Logged-in Users"
                     value={users?.total_users}
                     detail={`${number(users?.new_users_30_days)} new in the last 30 days`}
                   />
@@ -1021,7 +1021,7 @@ function AnalyticsDashboard() {
 
             <div className="mb-7 flex flex-wrap gap-3">
               <MetricCard
-                label="Registered members"
+                label="Logged-in Users"
                 value={users?.total_users}
                 featured
               />
@@ -1038,7 +1038,7 @@ function AnalyticsDashboard() {
             <div className="overflow-hidden rounded-2xl border border-[#eee8e1] bg-white">
               <div className="flex flex-col justify-between gap-4 border-b border-[#eee8e1] p-5 sm:flex-row sm:items-center sm:px-7">
                 <h2 className="text-base font-semibold text-[#211d1a]">
-                  Registered Members
+                  Logged-in Users
                 </h2>
 
                 <div className="relative w-full sm:max-w-[300px] print:hidden">
