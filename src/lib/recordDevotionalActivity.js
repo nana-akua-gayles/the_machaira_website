@@ -26,7 +26,11 @@ export function getGhanaDateString(date = new Date()) {
 export function isTodaysDevotional(publishedAt) {
   if (!publishedAt) return false;
 
-  return String(publishedAt).slice(0, 10) === getGhanaDateString();
+  const publishedDate = new Date(publishedAt);
+
+  if (Number.isNaN(publishedDate.getTime())) return false;
+
+  return getGhanaDateString(publishedDate) === getGhanaDateString();
 }
 
 export function getReadDays(userId) {
@@ -86,7 +90,10 @@ async function recordWebsiteReadEvent({
       throw error;
     }
   } catch (error) {
-    console.error("[website analytics] devotional read logging failed:", error);
+    console.error(
+      "[website analytics] devotional read logging failed:",
+      error
+    );
   }
 }
 
@@ -161,7 +168,10 @@ export async function recordDevotionalActivity(publishedAt, episodeNumber) {
 
     user = session?.user ?? null;
   } catch (error) {
-    console.error("[devotional activity] authentication check failed:", error);
+    console.error(
+      "[devotional activity] authentication check failed:",
+      error
+    );
     return null;
   }
 
@@ -169,74 +179,43 @@ export async function recordDevotionalActivity(publishedAt, episodeNumber) {
     return recordGuestDevotionalRead(normalizedEpisodeNumber);
   }
 
-  let monthlyData = null;
-  let streakData = null;
-  let monthlyError = null;
-  let streakError = null;
+  const devotionalDate = getGhanaDateString();
 
   try {
     const { data, error } = await supabase.rpc(
-      "record_devotional_reading_day",
+      "record_website_devotional_activity",
       {
         p_episode_number: normalizedEpisodeNumber,
       }
     );
 
     if (error) throw error;
-    if (!data) throw new Error("Monthly activity function returned no result.");
 
-    monthlyData = data;
-
-    await recordWebsiteReadEvent({
-      eventKey: `devotional_read:${user.id}:${getGhanaDateString()}`,
-      eventType: "devotional_read",
-      userId: user.id,
-      visitorId: getAnalyticsVisitorId(),
-      devotionalDate: getGhanaDateString(),
-      episodeNumber: normalizedEpisodeNumber,
-    });
-
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event(MONTHLY_ACTIVITY_EVENT));
+    if (!data?.success) {
+      throw new Error("Website devotional activity returned no success.");
     }
-  } catch (error) {
-    monthlyError = error;
-    console.error("[monthly activity] failed:", error);
-  }
 
-  try {
-    const { data, error } = await supabase.rpc(
-      "increment_user_streak",
-      {
-        p_user_id: user.id,
+    if (data.new_record) {
+      await recordWebsiteReadEvent({
+        eventKey: `devotional_read:${user.id}:${devotionalDate}`,
+        eventType: "devotional_read",
+        userId: user.id,
+        visitorId: getAnalyticsVisitorId(),
+        devotionalDate,
+        episodeNumber: normalizedEpisodeNumber,
+      });
+
+      saveReadDay(user.id, devotionalDate);
+
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event(MONTHLY_ACTIVITY_EVENT));
+        window.dispatchEvent(new Event(STREAK_EVENT));
       }
-    );
-
-    if (error) throw error;
-    if (!data) throw new Error("The streak function returned no result.");
-
-    streakData = data;
-
-    saveReadDay(user.id, getGhanaDateString());
-
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event(STREAK_EVENT));
     }
+
+    return data;
   } catch (error) {
-    streakError = error;
-    console.error("[streak] failed:", error);
-  }
-
-  if (monthlyError || streakError) {
-    console.error(
-      "[devotional activity] incomplete recording. A retry is safe."
-    );
-
+    console.error("[devotional activity] recording failed:", error);
     return null;
   }
-
-  return {
-    ...streakData,
-    monthlyActivity: monthlyData,
-  };
 }
