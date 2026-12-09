@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 
 /* ------------------------------------------------------------------ */
-/*  Motion & Editorial Atmosphere                                     */
+/*  Motion & Editorial Atmosphere                                      */
 /* ------------------------------------------------------------------ */
 
 const embeddedStyles = `
@@ -89,7 +89,7 @@ const embeddedStyles = `
 `;
 
 /* ------------------------------------------------------------------ */
-/*  Theme & Configuration                                             */
+/*  Theme & Configuration                                              */
 /* ------------------------------------------------------------------ */
 
 const GOLD = "#B99A59";
@@ -158,8 +158,8 @@ function initials(name = "") {
 }
 
 /*
- * Use Ghana time so the displayed month agrees with the
- * previous-month leaderboard SQL function.
+ * Uses Ghana time to identify the previous completed month.
+ * December 2026 is the first eligible competition month.
  */
 function previousMonthName() {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -173,6 +173,10 @@ function previousMonthName() {
 
   const previousMonth = new Date(Date.UTC(year, month - 2, 1));
 
+  if (previousMonth < new Date(Date.UTC(2026, 11, 1))) {
+    return "";
+  }
+
   return new Intl.DateTimeFormat("en-US", {
     timeZone: "UTC",
     month: "long",
@@ -181,7 +185,7 @@ function previousMonthName() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Avatar                                                            */
+/*  Avatar                                                             */
 /* ------------------------------------------------------------------ */
 
 function Avatar({ reader, size = 44, variant = "light" }) {
@@ -222,8 +226,9 @@ function Avatar({ reader, size = 44, variant = "light" }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Previous Month Champion Hero                                      */
+/*  Previous Month Champion Hero                                       */
 /* ------------------------------------------------------------------ */
+
 function SovereignHero({ reader }) {
   const month = previousMonthName();
 
@@ -231,8 +236,6 @@ function SovereignHero({ reader }) {
     return (
       <section className="relative isolate w-full overflow-hidden bg-white text-[#111827]">
         <div className="relative mx-auto min-h-[600px] max-w-[1440px] overflow-hidden sm:min-h-[560px] lg:min-h-[540px]">
-
-          {/* Community artwork */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[57%] sm:h-[72%] lg:inset-y-0 lg:left-[38%] lg:right-0 lg:h-full">
             <img
               src="/machaira-champion-team.png"
@@ -243,9 +246,7 @@ function SovereignHero({ reader }) {
             />
           </div>
 
-          {/* Editorial typography */}
           <div className="relative z-10 flex min-h-[600px] flex-col justify-center px-6 pb-[265px] pt-12 sm:min-h-[560px] sm:px-12 sm:pb-[235px] lg:min-h-[540px] lg:max-w-[790px] lg:pb-10 lg:pl-20 lg:pr-0">
-
             <h1
               className="hero-text-in max-w-[680px] text-[46px] font-bold leading-[1.08] tracking-[-2px] text-[#991313] sm:text-[60px] lg:text-[72px]"
               style={{ animationDelay: "120ms" }}
@@ -261,19 +262,24 @@ function SovereignHero({ reader }) {
               style={{ animationDelay: "260ms" }}
             >
               Some of the deepest growth happens quietly, one
-              EPISODE at a time.
-              Keep returning to the Word. Let its radical truth shape
-              your heart, renew your mind, guide your steps, and transform
-              you.
+              EPISODE at a time. Keep returning to the Word. Let its
+              radical truth shape your heart, renew your mind, guide
+              your steps, and transform you.
             </p>
 
             <p
               className="hero-text-in mt-6 max-w-[490px] text-[16px] font-semibold leading-[1.8] text-[#991313] sm:mt-7 sm:text-[18px]"
               style={{ animationDelay: "400ms" }}
             >
-              Your journey of faithfulness is worth celebrating. </p><br />
-              <p>BE THE NEXT WINNER FOR THE MONTH! </p>
-            
+              Your journey of faithfulness is worth celebrating.
+            </p>
+
+            <p
+              className="hero-text-in mt-3 text-sm font-bold tracking-[1.5px] text-[#111827] sm:text-base"
+              style={{ animationDelay: "520ms" }}
+            >
+              BE THE NEXT WINNER FOR THE MONTH!
+            </p>
           </div>
         </div>
       </section>
@@ -281,7 +287,8 @@ function SovereignHero({ reader }) {
   }
 
   const name = reader.name || "Machaira Reader";
-  const days = Number(reader.monthly_streak || 0);
+  const points = Number(reader.monthly_points || 0);
+  const readingDays = Number(reader.reading_days || 0);
 
   return (
     <section className="relative flex min-h-screen w-full items-center overflow-hidden bg-gradient-to-br from-[#270307] via-[#6B0D13] to-[#1A0204] px-6 py-16 text-white sm:px-12 lg:px-20">
@@ -294,7 +301,9 @@ function SovereignHero({ reader }) {
             <span className="text-xs font-bold tracking-[3.2px] text-[#E7C988]">
               MONTHLY CHAMPION
             </span>
+
             <span className="h-3.5 w-px bg-white/25" />
+
             <span className="text-[11px] font-semibold uppercase tracking-[2px] text-white/65">
               {month}
             </span>
@@ -306,14 +315,16 @@ function SovereignHero({ reader }) {
 
           <div className="mt-6 flex flex-wrap items-baseline gap-4">
             <span className="text-6xl font-bold tracking-tight text-[#E7C988] sm:text-7xl">
-              {days}
+              {formatPoints(points)}
             </span>
+
             <div className="flex flex-col">
               <span className="text-xs font-bold tracking-[2.4px] text-white">
-                {days === 1 ? "CONSECUTIVE DAY" : "CONSECUTIVE DAYS"}
+                MONTHLY POINTS
               </span>
+
               <span className="mt-1 text-xs text-white/65">
-                Recorded during {month}
+                {formatDays(readingDays)} of reading during {month}
               </span>
             </div>
           </div>
@@ -323,14 +334,17 @@ function SovereignHero({ reader }) {
           <div className="max-w-2xl space-y-4 text-sm leading-8 text-white/85 sm:text-base sm:leading-8">
             <p>
               Consistency is built one day at a time.{" "}
-              <strong className="font-semibold text-white">{name}</strong>{" "}
-              achieved the leading consecutive reading streak in the
+              <strong className="font-semibold text-white">
+                {name}
+              </strong>{" "}
+              accumulated the highest total reading score in the
               Machaira community during {month}.
             </p>
+
             <p className="font-medium text-[#F5E0B3]">
-              This recognition celebrates a commitment to engaging with
-              Scripture. Your own consistency can put you among the
-              readers recognised in a coming month.
+              This recognition celebrates a commitment to engaging
+              with Scripture. Your own consistency can put you among
+              the readers recognised in a coming month.
             </p>
           </div>
         </div>
@@ -341,9 +355,11 @@ function SovereignHero({ reader }) {
         >
           <div className="relative flex flex-col items-center">
             <Avatar reader={reader} size={228} variant="dark" />
+
             <span className="mt-5 text-[10px] font-bold uppercase tracking-[2.8px] text-[#E7C988]">
               Machaira Champion
             </span>
+
             <span className="mt-1 text-xs text-white/60">
               Recognised for consistency
             </span>
@@ -354,9 +370,8 @@ function SovereignHero({ reader }) {
   );
 }
 
-
 /* ------------------------------------------------------------------ */
-/*  Podium                                                            */
+/*  Podium                                                             */
 /* ------------------------------------------------------------------ */
 
 function Podium({ readers, valueKey, formatValue }) {
@@ -432,7 +447,7 @@ function Podium({ readers, valueKey, formatValue }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Standing Callout                                                  */
+/*  Standing Callout                                                   */
 /* ------------------------------------------------------------------ */
 
 function StandingBand({ me, above, valueKey, formatValue }) {
@@ -480,7 +495,7 @@ function StandingBand({ me, above, valueKey, formatValue }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Ranking Rows                                                      */
+/*  Ranking Rows                                                       */
 /* ------------------------------------------------------------------ */
 
 function RankRow({ reader, index, max, valueKey, unit, isMe }) {
@@ -532,11 +547,6 @@ function RankRow({ reader, index, max, valueKey, unit, isMe }) {
             }}
           />
         </div>
-
-        <p className="mt-1.5 flex items-center gap-1 text-[10px] font-medium text-[#7A6D68]">
-          <Flame size={11} className="text-[#991313]" />
-          {Number(reader.current_streak || 0)} day streak
-        </p>
       </div>
 
       <div className="shrink-0 text-right">
@@ -555,7 +565,7 @@ function RankRow({ reader, index, max, valueKey, unit, isMe }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Daily Standings                                                   */
+/*  Daily Standings                                                    */
 /* ------------------------------------------------------------------ */
 
 function DailyStandings({ dailyReaders, currentUserId }) {
@@ -655,7 +665,7 @@ function DailyStandings({ dailyReaders, currentUserId }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Personal Streak Ring                                              */
+/*  Personal Streak Ring                                               */
 /* ------------------------------------------------------------------ */
 
 function StreakRing({ current, prev, next, size = 164 }) {
@@ -716,7 +726,7 @@ function StreakRing({ current, prev, next, size = 164 }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Weekly Check-ins                                                  */
+/*  Weekly Check-ins                                                   */
 /* ------------------------------------------------------------------ */
 
 function WeeklyCheckins({ lastActiveDate, currentStreak }) {
@@ -803,7 +813,7 @@ function WeeklyCheckins({ lastActiveDate, currentStreak }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Personal Record                                                   */
+/*  Personal Record                                                    */
 /* ------------------------------------------------------------------ */
 
 function PersonalRecord({ reader, dailyRank, monthlyRank }) {
@@ -861,7 +871,7 @@ function PersonalRecord({ reader, dailyRank, monthlyRank }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Player Current Streak Section                                     */
+/*  Player Current Streak Section                                      */
 /* ------------------------------------------------------------------ */
 
 function PlayerWatch({ reader, onRefresh, loading }) {
@@ -943,7 +953,7 @@ function PlayerWatch({ reader, onRefresh, loading }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Loading State                                                     */
+/*  Loading State                                                      */
 /* ------------------------------------------------------------------ */
 
 function LoadingState() {
@@ -959,7 +969,7 @@ function LoadingState() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Main Page                                                         */
+/*  Main Page                                                          */
 /* ------------------------------------------------------------------ */
 
 export default function Leaderboard() {
@@ -982,10 +992,10 @@ export default function Leaderboard() {
       ] = await Promise.all([
         supabase.auth.getUser(),
 
-        // Previous completed calendar month.
+        // Previous completed eligible calendar month.
         supabase.rpc("get_previous_month_devotional_leaderboard"),
 
-        // Existing overall streak/points leaderboard.
+        // Today's actual awarded points.
         supabase.rpc("enforce_streak_resets_and_get_leaderboard"),
       ]);
 
@@ -994,6 +1004,7 @@ export default function Leaderboard() {
       if (dailyError) throw dailyError;
 
       const userId = authData?.user?.id || null;
+
       const allDailyReaders = Array.isArray(dailyData)
         ? dailyData
         : [];
@@ -1007,18 +1018,11 @@ export default function Leaderboard() {
       const qualifiedMonthly = (
         Array.isArray(monthlyData) ? monthlyData : []
       )
-        .filter((reader) => Number(reader.monthly_streak) > 0)
-        .sort((a, b) => {
-          const difference =
-            Number(b.monthly_streak) - Number(a.monthly_streak);
-
-          if (difference !== 0) return difference;
-
-          return (
-            new Date(a.reached_score_at || 0).getTime() -
-            new Date(b.reached_score_at || 0).getTime()
-          );
-        });
+        .filter((reader) => Number(reader.monthly_points) > 0)
+        .sort(
+          (a, b) =>
+            Number(a.rank_position) - Number(b.rank_position)
+        );
 
       const qualifiedDaily = allDailyReaders
         .filter((reader) => Number(reader.score) > 0)
@@ -1047,11 +1051,11 @@ export default function Leaderboard() {
   }, [dailyReaders, currentUserId]);
 
   const monthlyRank = useMemo(() => {
-    const index = monthlyReaders.findIndex(
-      (reader) => reader.id === currentUserId
+    const reader = monthlyReaders.find(
+      (item) => item.id === currentUserId
     );
 
-    return index >= 0 ? index + 1 : null;
+    return reader ? Number(reader.rank_position) : null;
   }, [monthlyReaders, currentUserId]);
 
   const monthlyWinner = monthlyReaders[0] || null;
