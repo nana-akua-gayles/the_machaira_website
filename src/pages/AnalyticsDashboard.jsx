@@ -16,10 +16,8 @@ const number = (value) =>
 
 const shortNumber = (value) => {
   const n = Number(value || 0);
-
   if (n >= 1000000) return `${(n / 1000000).toFixed(1)}m`;
   if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
-
   return number(n);
 };
 
@@ -41,7 +39,6 @@ function getGhanaDateString(date = new Date()) {
 function shiftDate(dateString, amount) {
   const date = new Date(`${dateString}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + amount);
-
   return date.toISOString().slice(0, 10);
 }
 
@@ -64,6 +61,19 @@ const dayLabel = (value, yearly = false) =>
         timeZone: "UTC",
       })
     : "";
+
+const formatGhanaTime = (value) =>
+  value
+    ? new Intl.DateTimeFormat("en-GB", {
+        timeZone: GHANA_TIME_ZONE,
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      }).format(new Date(value))
+    : "—";
 
 const csvCell = (value) =>
   `"${String(value ?? "").replaceAll('"', '""')}"`;
@@ -137,6 +147,12 @@ function Icon({ name, size = 17 }) {
         <path d="m20 20-4-4" />
       </>
     ),
+    calendar: (
+      <>
+        <rect x="3" y="5" width="18" height="16" rx="2" />
+        <path d="M16 3v4M8 3v4M3 10h18" />
+      </>
+    ),
   };
 
   return <svg {...common}>{paths[name]}</svg>;
@@ -193,7 +209,6 @@ function Panel({ title, action, children, className = "" }) {
         <h3 className="text-[15px] font-semibold tracking-tight text-[#211d1a]">
           {title}
         </h3>
-
         {action}
       </div>
 
@@ -214,18 +229,12 @@ function ActivityChart({ data = [], yearly = false }) {
   const plotHeight = height - top - bottom;
 
   const getDate = (item) => item.date || item.day;
-
-  const getViews = (item) =>
-    Number(item.page_views ?? item.views ?? 0);
-
-  const getReads = (item) =>
-    Number(item.devotional_reads || 0);
+  const getViews = (item) => Number(item.page_views ?? item.views ?? 0);
+  const getReads = (item) => Number(item.devotional_reads || 0);
 
   const max = Math.max(
     1,
-    ...data.map((item) =>
-      Math.max(getViews(item), getReads(item))
-    )
+    ...data.map((item) => Math.max(getViews(item), getReads(item)))
   );
 
   const x = (index) =>
@@ -258,9 +267,7 @@ function ActivityChart({ data = [], yearly = false }) {
     .map((_, index) => index)
     .filter((index) => {
       if (data.length <= 8) return true;
-
       const step = Math.ceil(data.length / 7);
-
       return index % step === 0 || index === data.length - 1;
     });
 
@@ -357,7 +364,6 @@ function ActivityChart({ data = [], yearly = false }) {
               stroke="white"
               strokeWidth="2"
             />
-
             <title>
               {getDate(item)}: {number(getViews(item))} page views,{" "}
               {number(getReads(item))} devotional readings
@@ -400,7 +406,6 @@ function HorizontalBars({ items = [], labelKey, valueKey }) {
     <div className="space-y-5">
       {items.map((item, index) => {
         const value = Number(item[valueKey] || 0);
-
         const label =
           labelKey === "page_path"
             ? pageName(item[labelKey])
@@ -436,9 +441,7 @@ function ReadershipBreakdown({ traffic }) {
   const guests = Number(traffic?.guest_readers || 0);
   const total = registered + guests;
 
-  const registeredPercent = total
-    ? (registered / total) * 100
-    : 0;
+  const registeredPercent = total ? (registered / total) * 100 : 0;
 
   return (
     <div>
@@ -447,15 +450,12 @@ function ReadershipBreakdown({ traffic }) {
           <p className="text-3xl font-semibold tracking-tight text-[#211d1a]">
             {number(total)}
           </p>
-
           <p className="mt-1 text-xs text-[#99918a]">
-            Estimated distinct readers
+            Tracked reader identifiers
           </p>
         </div>
 
-        <span className="text-xs text-[#99918a]">
-          Selected period
-        </span>
+        <span className="text-xs text-[#99918a]">Selected period</span>
       </div>
 
       <div className="mb-6 flex h-3 overflow-hidden rounded-full bg-[#f1ede8]">
@@ -463,7 +463,6 @@ function ReadershipBreakdown({ traffic }) {
           className="h-full bg-[#991313]"
           style={{ width: `${registeredPercent}%` }}
         />
-
         <div
           className="h-full bg-[#c6a47d]"
           style={{ width: `${100 - registeredPercent}%` }}
@@ -476,13 +475,11 @@ function ReadershipBreakdown({ traffic }) {
             <span className="h-2 w-2 rounded-full bg-[#991313]" />
             <span className="text-xs text-[#77716c]">Registered</span>
           </div>
-
           <p className="text-2xl font-semibold text-[#211d1a]">
             {number(registered)}
           </p>
-
           <p className="mt-1 text-[11px] text-[#99918a]">
-            {registeredPercent.toFixed(1)}% of readers
+            {registeredPercent.toFixed(1)}% of tracked identifiers
           </p>
         </div>
 
@@ -491,13 +488,11 @@ function ReadershipBreakdown({ traffic }) {
             <span className="h-2 w-2 rounded-full bg-[#c6a47d]" />
             <span className="text-xs text-[#77716c]">Guest browsers</span>
           </div>
-
           <p className="text-2xl font-semibold text-[#211d1a]">
             {number(guests)}
           </p>
-
           <p className="mt-1 text-[11px] text-[#99918a]">
-            {(100 - registeredPercent).toFixed(1)}% of readers
+            {(100 - registeredPercent).toFixed(1)}% of tracked identifiers
           </p>
         </div>
       </div>
@@ -510,20 +505,14 @@ function RetentionPanel({ readership }) {
     <Panel title="Reader Retention">
       <div className="grid grid-cols-2 gap-6">
         <div>
-          <p className="text-xs text-[#928981]">
-            Returning readers
-          </p>
-
+          <p className="text-xs text-[#928981]">Returning readers</p>
           <p className="mt-2 text-3xl font-semibold tracking-tight text-[#211d1a]">
             {number(readership?.returning_readers)}
           </p>
         </div>
 
         <div>
-          <p className="text-xs text-[#928981]">
-            First-time readers
-          </p>
-
+          <p className="text-xs text-[#928981]">First-time readers</p>
           <p className="mt-2 text-3xl font-semibold tracking-tight text-[#211d1a]">
             {number(readership?.first_time_readers)}
           </p>
@@ -547,7 +536,6 @@ function PopularEpisodes({ items = [] }) {
                 <p className="text-sm font-semibold text-[#211d1a]">
                   Episode {episode.episode_number}
                 </p>
-
                 <p className="mt-1 text-xs text-[#928981]">
                   {number(episode.registered_reads)} registered ·{" "}
                   {number(episode.guest_reads)} guest reads
@@ -558,10 +546,7 @@ function PopularEpisodes({ items = [] }) {
                 <p className="text-sm font-semibold tabular-nums text-[#211d1a]">
                   {number(episode.unique_readers)}
                 </p>
-
-                <p className="mt-1 text-[10px] text-[#928981]">
-                  Readers
-                </p>
+                <p className="mt-1 text-[10px] text-[#928981]">Readers</p>
               </div>
             </div>
           ))}
@@ -572,6 +557,362 @@ function PopularEpisodes({ items = [] }) {
         </p>
       )}
     </Panel>
+  );
+}
+
+function getActivityDetails(activity) {
+  const type = activity.event_type;
+
+  const labels = {
+    page_view: "Viewed a page",
+    devotional_read: "Completed a devotional reading",
+    guest_devotional_read: "Guest completed a devotional reading",
+    devotional_comment: "Posted a comment",
+    devotional_reply: "Replied to a comment",
+    devotional_like: "Liked a comment",
+  };
+
+  const actor =
+    activity.member_name ||
+    activity.guest_name ||
+    (activity.user_id ? "Registered member" : "Guest visitor");
+
+  let detail = activity.page_path
+    ? pageName(activity.page_path)
+    : "";
+
+  if (
+    type === "devotional_read" ||
+    type === "guest_devotional_read"
+  ) {
+    detail = activity.episode_number
+      ? `Episode ${activity.episode_number}`
+      : "Devotional";
+  }
+
+  if (
+    type === "devotional_comment" ||
+    type === "devotional_reply" ||
+    type === "devotional_like"
+  ) {
+    detail = activity.episode_number
+      ? `Episode ${activity.episode_number}`
+      : "Devotional discussion";
+  }
+
+  return {
+    label: labels[type] || "Website activity",
+    actor,
+    detail,
+    isPageView: type === "page_view",
+  };
+}
+
+function DailyActivity() {
+  const [activityDate, setActivityDate] = useState(getGhanaDateString);
+  const [activityMode, setActivityMode] = useState("engagement");
+  const [activities, setActivities] = useState([]);
+  const [activityLoading, setActivityLoading] = useState(true);
+  const [activityError, setActivityError] = useState("");
+  const [page, setPage] = useState(0);
+
+  const loadDailyActivity = useCallback(async () => {
+    if (!activityDate) return;
+
+    setActivityLoading(true);
+    setActivityError("");
+
+    try {
+      const { data, error } = await supabase.rpc(
+        "get_website_daily_activity",
+        {
+          p_start_date: activityDate,
+          p_end_date: activityDate,
+        }
+      );
+
+      if (error) throw error;
+
+      setActivities(data || []);
+      setPage(0);
+    } catch (err) {
+      setActivities([]);
+      setActivityError(
+        err.message || "Unable to load daily website activity."
+      );
+    } finally {
+      setActivityLoading(false);
+    }
+  }, [activityDate]);
+
+  useEffect(() => {
+    loadDailyActivity();
+  }, [loadDailyActivity]);
+
+  const visibleActivities = useMemo(() => {
+    if (activityMode === "engagement") {
+      return activities.filter(
+        (activity) => activity.event_type !== "page_view"
+      );
+    }
+
+    return activities;
+  }, [activities, activityMode]);
+
+  const totals = useMemo(() => {
+    const pageViews = activities.filter(
+      (item) => item.event_type === "page_view"
+    );
+
+    const reads = activities.filter((item) =>
+      ["devotional_read", "guest_devotional_read"].includes(
+        item.event_type
+      )
+    );
+
+    const comments = activities.filter(
+      (item) => item.event_type === "devotional_comment"
+    );
+
+    const replies = activities.filter(
+      (item) => item.event_type === "devotional_reply"
+    );
+
+    const likes = activities.filter(
+      (item) => item.event_type === "devotional_like"
+    );
+
+    const registeredReaders = new Set(
+      reads
+        .filter((item) => item.user_id)
+        .map((item) => item.user_id)
+    );
+
+    const guestReaders = new Set(
+      reads
+        .filter((item) => !item.user_id && item.visitor_id)
+        .map((item) => item.visitor_id)
+    );
+
+    const visitors = new Set(
+      pageViews
+        .filter((item) => item.visitor_id)
+        .map((item) => item.visitor_id)
+    );
+
+    return {
+      pageViews: pageViews.length,
+      visitors: visitors.size,
+      reads: reads.length,
+      registeredReaders: registeredReaders.size,
+      guestReaders: guestReaders.size,
+      comments: comments.length,
+      replies: replies.length,
+      likes: likes.length,
+    };
+  }, [activities]);
+
+  const pageCount = Math.ceil(visibleActivities.length / PAGE_SIZE);
+
+  const paginatedActivities = visibleActivities.slice(
+    page * PAGE_SIZE,
+    (page + 1) * PAGE_SIZE
+  );
+
+  useEffect(() => {
+    setPage(0);
+  }, [activityMode]);
+
+  return (
+    <section className="space-y-5">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#991313]">
+            Daily analysis
+          </p>
+          <h2 className="mt-2 text-xl font-semibold tracking-tight text-[#211d1a]">
+            Activity by day
+          </h2>
+          <p className="mt-1 text-xs text-[#928981]">
+            Review individual website activity in Ghana time.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 rounded-xl border border-[#eae4dd] bg-white px-3 py-2.5">
+            <Icon name="calendar" size={15} />
+            <input
+              type="date"
+              value={activityDate}
+              max={getGhanaDateString()}
+              onChange={(event) => setActivityDate(event.target.value)}
+              className="min-w-0 bg-transparent text-xs text-[#514c47] outline-none"
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={loadDailyActivity}
+            disabled={activityLoading}
+            className="rounded-xl border border-[#e5ded6] bg-white px-4 py-2.5 text-xs font-semibold text-[#514c47] transition hover:border-[#991313] hover:text-[#991313] disabled:opacity-50"
+          >
+            {activityLoading ? "Updating..." : "Refresh day"}
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <MetricCard label="Page views" value={totals.pageViews} />
+        <MetricCard label="Distinct browser visitors" value={totals.visitors} />
+        <MetricCard label="Devotional readings" value={totals.reads} featured />
+        <MetricCard label="Registered readers" value={totals.registeredReaders} />
+        <MetricCard label="Guest readers" value={totals.guestReaders} />
+        <MetricCard label="Comments" value={totals.comments} />
+        <MetricCard label="Replies" value={totals.replies} />
+        <MetricCard label="Likes" value={totals.likes} />
+      </div>
+
+      <div className="overflow-hidden rounded-2xl border border-[#eee8e1] bg-white">
+        <div className="flex flex-col justify-between gap-4 border-b border-[#eee8e1] p-5 sm:flex-row sm:items-center sm:px-7">
+          <div>
+            <h3 className="text-[15px] font-semibold text-[#211d1a]">
+              Activity timeline
+            </h3>
+            <p className="mt-1 text-xs text-[#928981]">
+              {dateLabel(activityDate)} · Africa/Accra
+            </p>
+          </div>
+
+          <div className="flex rounded-xl border border-[#eae4dd] bg-[#faf9f7] p-1">
+            <button
+              type="button"
+              onClick={() => setActivityMode("engagement")}
+              className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                activityMode === "engagement"
+                  ? "bg-[#991313] text-white"
+                  : "text-[#817970] hover:text-[#211d1a]"
+              }`}
+            >
+              Engagement
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActivityMode("all")}
+              className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                activityMode === "all"
+                  ? "bg-[#991313] text-white"
+                  : "text-[#817970] hover:text-[#211d1a]"
+              }`}
+            >
+              All activity
+            </button>
+          </div>
+        </div>
+
+        {activityError && (
+          <div className="m-5 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {activityError}
+          </div>
+        )}
+
+        {activityLoading ? (
+          <div className="grid min-h-[220px] place-items-center text-sm text-[#928981]">
+            <div className="flex items-center gap-3">
+              <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#eadbd6] border-t-[#991313]" />
+              Loading daily activity
+            </div>
+          </div>
+        ) : activityError ? null : paginatedActivities.length ? (
+          <div className="divide-y divide-[#f0ece7]">
+            {paginatedActivities.map((activity) => {
+              const details = getActivityDetails(activity);
+
+              return (
+                <div
+                  key={`${activity.event_type}-${activity.activity_id}`}
+                  className="flex flex-col gap-2 px-5 py-4 transition hover:bg-[#faf9f7] sm:flex-row sm:items-center sm:justify-between sm:px-7"
+                >
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span
+                      className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                        details.isPageView
+                          ? "bg-[#c6a47d]"
+                          : "bg-[#991313]"
+                      }`}
+                    />
+
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#292521]">
+                        {details.label}
+                      </p>
+
+                      <p className="mt-1 truncate text-xs text-[#716a64]">
+                        {details.actor}
+                        {details.detail ? ` · ${details.detail}` : ""}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="shrink-0 pl-5 text-left sm:pl-0 sm:text-right">
+                    <p className="text-xs font-medium tabular-nums text-[#514c47]">
+                      {formatGhanaTime(activity.activity_time)}
+                    </p>
+
+                    <p className="mt-1 text-[10px] text-[#a29a92]">
+                      {activity.event_type.replaceAll("_", " ")}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="grid min-h-[220px] place-items-center px-5 text-center">
+            <div>
+              <p className="text-sm font-medium text-[#514c47]">
+                No activity recorded for this date.
+              </p>
+              <p className="mt-1 text-xs text-[#a29a92]">
+                Try another date or switch to all activity.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {!activityLoading && !activityError && visibleActivities.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#eee8e1] px-5 py-4 sm:px-7">
+            <p className="text-xs text-[#928981]">
+              Showing {page * PAGE_SIZE + 1}–
+              {Math.min((page + 1) * PAGE_SIZE, visibleActivities.length)} of{" "}
+              {number(visibleActivities.length)} activities
+            </p>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={page === 0}
+                onClick={() => setPage((value) => Math.max(0, value - 1))}
+                className="rounded-lg border border-[#e8e2db] px-4 py-2 text-xs font-semibold text-[#716a64] transition hover:border-[#991313] hover:text-[#991313] disabled:opacity-35"
+              >
+                Previous
+              </button>
+
+              <button
+                type="button"
+                disabled={page + 1 >= pageCount}
+                onClick={() =>
+                  setPage((value) => Math.min(pageCount - 1, value + 1))
+                }
+                className="rounded-lg border border-[#e8e2db] px-4 py-2 text-xs font-semibold text-[#716a64] transition hover:border-[#991313] hover:text-[#991313] disabled:opacity-35"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -676,7 +1017,6 @@ function AnalyticsDashboard() {
     if (tab !== "community") return;
 
     const timer = setTimeout(loadUserList, 300);
-
     return () => clearTimeout(timer);
   }, [tab, loadUserList]);
 
@@ -705,11 +1045,17 @@ function AnalyticsDashboard() {
       [],
       ["02. DEVOTIONAL PARTICIPATION"],
       ["Measure", "Total"],
-      ["Registered devotional readings", overview.registered_reads || 0],
-      ["Guest devotional readings", overview.guest_reads || 0],
-      ["Total devotional readings", overview.devotional_reads || 0],
-      ["Registered readers", overview.registered_readers || 0],
-      ["Guest readers", overview.guest_readers || 0],
+      ["Total tracked devotional readings", overview.devotional_reads || 0],
+      ["Registered tracked readers", overview.registered_readers || 0],
+      ["Guest tracked readers", overview.guest_readers || 0],
+      ["Registered reading events by top episodes", popularEpisodes.reduce(
+        (sum, item) => sum + Number(item.registered_reads || 0),
+        0
+      )],
+      ["Guest reading events by top episodes", popularEpisodes.reduce(
+        (sum, item) => sum + Number(item.guest_reads || 0),
+        0
+      )],
       [],
       ["03. READER RETENTION"],
       ["Measure", "Total"],
@@ -764,10 +1110,13 @@ function AnalyticsDashboard() {
       [],
       ["REPORT NOTES"],
       [
-        "Guest readers are estimated using distinct browser identifiers and do not represent verified individual identities.",
+        "Reader counts represent identifiers recorded by the website analytics event system for the selected period.",
       ],
       [
-        "Website page views and qualifying devotional readings are separate measures.",
+        "Guest reader counts are based on browser identifiers and do not represent verified individual identities.",
+      ],
+      [
+        "Registered and guest reading event totals in the top-episode section cover only the episodes listed in that ranking.",
       ],
       [
         "Community account figures are supplied by the membership summary and are not presented as website-origin registrations.",
@@ -920,17 +1269,14 @@ function AnalyticsDashboard() {
                     value={overview.page_views}
                     featured
                   />
-
                   <MetricCard
                     label="Distinct visitors"
                     value={overview.unique_visitors}
                   />
-
                   <MetricCard
                     label="Website sessions"
                     value={overview.sessions}
                   />
-
                   <MetricCard
                     label="Logged-in accounts"
                     value={users?.total_users}
@@ -962,24 +1308,21 @@ function AnalyticsDashboard() {
 
                 <MetricGrid>
                   <MetricCard
-                    label="Estimated readers"
+                    label="Tracked reader identifiers"
                     value={
                       Number(overview.registered_readers || 0) +
                       Number(overview.guest_readers || 0)
                     }
                     featured
                   />
-
                   <MetricCard
                     label="Registered readers"
                     value={overview.registered_readers}
                   />
-
                   <MetricCard
                     label="Guest readers"
                     value={overview.guest_readers}
                   />
-
                   <MetricCard
                     label="Completed readings"
                     value={overview.devotional_reads}
@@ -1001,10 +1344,7 @@ function AnalyticsDashboard() {
                       ["New accounts", users?.new_users_30_days],
                     ].map(([label, value]) => (
                       <div key={label}>
-                        <p className="text-xs text-[#928981]">
-                          {label}
-                        </p>
-
+                        <p className="text-xs text-[#928981]">{label}</p>
                         <p className="mt-2 text-3xl font-semibold tracking-tight text-[#211d1a]">
                           {number(value)}
                         </p>
@@ -1014,20 +1354,14 @@ function AnalyticsDashboard() {
 
                   <div className="mt-8 border-t border-[#eee8e1] pt-5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#928981]">
-                        Google accounts
-                      </span>
-
+                      <span className="text-[#928981]">Google accounts</span>
                       <strong className="text-[#211d1a]">
                         {number(users?.google_users)}
                       </strong>
                     </div>
 
                     <div className="mt-4 flex items-center justify-between text-xs">
-                      <span className="text-[#928981]">
-                        Email accounts
-                      </span>
-
+                      <span className="text-[#928981]">Email accounts</span>
                       <strong className="text-[#211d1a]">
                         {number(users?.email_users)}
                       </strong>
@@ -1048,9 +1382,7 @@ function AnalyticsDashboard() {
                 <RetentionPanel readership={readership} />
               </div>
 
-              <PopularEpisodes
-                items={traffic?.popular_episodes || []}
-              />
+              <PopularEpisodes items={traffic?.popular_episodes || []} />
 
               <Panel title="Website Engagement">
                 <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-4">
@@ -1061,10 +1393,7 @@ function AnalyticsDashboard() {
                     ["Devotional readings", overview.devotional_reads],
                   ].map(([label, value]) => (
                     <div key={label}>
-                      <p className="text-xs text-[#928981]">
-                        {label}
-                      </p>
-
+                      <p className="text-xs text-[#928981]">{label}</p>
                       <p className="mt-2 text-2xl font-semibold tracking-tight text-[#211d1a]">
                         {number(value)}
                       </p>
@@ -1072,6 +1401,8 @@ function AnalyticsDashboard() {
                   ))}
                 </div>
               </Panel>
+
+              <DailyActivity />
             </div>
           ))}
 
@@ -1089,12 +1420,10 @@ function AnalyticsDashboard() {
                 value={users?.total_users}
                 featured
               />
-
               <MetricCard
                 label="New accounts"
                 value={users?.new_users_30_days}
               />
-
               <MetricCard
                 label="Active this month"
                 value={users?.monthly_active_users}
@@ -1129,29 +1458,12 @@ function AnalyticsDashboard() {
                 <table className="w-full min-w-[820px] text-left">
                   <thead>
                     <tr className="border-b border-[#eee8e1] bg-[#faf9f7] text-[10px] uppercase tracking-[0.1em] text-[#928981]">
-                      <th className="px-6 py-4 font-semibold">
-                        Member
-                      </th>
-
-                      <th className="px-4 py-4 font-semibold">
-                        Date joined
-                      </th>
-
-                      <th className="px-4 py-4 font-semibold">
-                        Account
-                      </th>
-
-                      <th className="px-4 py-4 font-semibold">
-                        Readings
-                      </th>
-
-                      <th className="px-4 py-4 font-semibold">
-                        Streak
-                      </th>
-
-                      <th className="px-6 py-4 font-semibold">
-                        Last activity
-                      </th>
+                      <th className="px-6 py-4 font-semibold">Member</th>
+                      <th className="px-4 py-4 font-semibold">Date joined</th>
+                      <th className="px-4 py-4 font-semibold">Account</th>
+                      <th className="px-4 py-4 font-semibold">Readings</th>
+                      <th className="px-4 py-4 font-semibold">Streak</th>
+                      <th className="px-6 py-4 font-semibold">Last activity</th>
                     </tr>
                   </thead>
 
@@ -1175,7 +1487,6 @@ function AnalyticsDashboard() {
                             <p className="text-sm font-semibold text-[#292521]">
                               {user.name || "Unnamed member"}
                             </p>
-
                             <p className="mt-1 text-xs text-[#928981]">
                               {user.email}
                             </p>
@@ -1228,9 +1539,7 @@ function AnalyticsDashboard() {
                   <button
                     disabled={offset === 0 || userLoading}
                     onClick={() =>
-                      setOffset((value) =>
-                        Math.max(0, value - PAGE_SIZE)
-                      )
+                      setOffset((value) => Math.max(0, value - PAGE_SIZE))
                     }
                     className="rounded-lg border border-[#e8e2db] px-4 py-2.5 text-xs font-semibold text-[#716a64] transition hover:border-[#991313] hover:text-[#991313] disabled:opacity-35"
                   >
@@ -1238,12 +1547,8 @@ function AnalyticsDashboard() {
                   </button>
 
                   <button
-                    disabled={
-                      userLoading || userList.length < PAGE_SIZE
-                    }
-                    onClick={() =>
-                      setOffset((value) => value + PAGE_SIZE)
-                    }
+                    disabled={userLoading || userList.length < PAGE_SIZE}
+                    onClick={() => setOffset((value) => value + PAGE_SIZE)}
                     className="rounded-lg border border-[#e8e2db] px-4 py-2.5 text-xs font-semibold text-[#716a64] transition hover:border-[#991313] hover:text-[#991313] disabled:opacity-35"
                   >
                     Next
