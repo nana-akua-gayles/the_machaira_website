@@ -3,42 +3,71 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 
 const PAGE_SIZE = 20;
+const GHANA_TIME_ZONE = "Africa/Accra";
 
 const PERIODS = [
-  { label: "Weekly", value: 7, title: "Weekly Ministry Report" },
-  { label: "Monthly", value: 30, title: "Monthly Ministry Report" },
-  { label: "Yearly", value: 365, title: "Annual Ministry Report" },
+  { label: "Weekly", value: 7, title: "Weekly Website Report" },
+  { label: "Monthly", value: 30, title: "Monthly Website Report" },
+  { label: "Yearly", value: 365, title: "Annual Website Report" },
 ];
 
-const number = (value) => Number(value || 0).toLocaleString();
+const number = (value) =>
+  Number(value || 0).toLocaleString("en-GB");
 
 const shortNumber = (value) => {
   const n = Number(value || 0);
+
   if (n >= 1000000) return `${(n / 1000000).toFixed(1)}m`;
   if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
+
   return number(n);
 };
 
+function getGhanaDateString(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: GHANA_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+
+  const values = Object.fromEntries(
+    parts.map(({ type, value }) => [type, value])
+  );
+
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function shiftDate(dateString, amount) {
+  const date = new Date(`${dateString}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + amount);
+
+  return date.toISOString().slice(0, 10);
+}
+
 const dateLabel = (value) =>
   value
-    ? new Date(value).toLocaleDateString("en-GB", {
+    ? new Date(`${value}T00:00:00Z`).toLocaleDateString("en-GB", {
         day: "numeric",
         month: "short",
         year: "numeric",
+        timeZone: "UTC",
       })
     : "—";
 
 const dayLabel = (value, yearly = false) =>
-  new Date(`${value}T00:00:00`).toLocaleDateString("en-GB", {
-    day: yearly ? undefined : "numeric",
-    month: "short",
-    ...(yearly ? { year: "2-digit" } : {}),
-  });
+  value
+    ? new Date(`${value}T00:00:00Z`).toLocaleDateString("en-GB", {
+        day: yearly ? undefined : "numeric",
+        month: "short",
+        ...(yearly ? { year: "2-digit" } : {}),
+        timeZone: "UTC",
+      })
+    : "";
 
 const csvCell = (value) =>
   `"${String(value ?? "").replaceAll('"', '""')}"`;
 
-// Convert page paths into readable labels for the dashboard.
 function pageName(path) {
   if (path === "/") return "Home";
 
@@ -50,6 +79,7 @@ function pageName(path) {
 
 function downloadCSV(filename, rows) {
   const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+
   const blob = new Blob(["\uFEFF" + csv], {
     type: "text/csv;charset=utf-8;",
   });
@@ -59,6 +89,7 @@ function downloadCSV(filename, rows) {
 
   link.href = url;
   link.download = filename;
+
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -111,7 +142,6 @@ function Icon({ name, size = 17 }) {
   return <svg {...common}>{paths[name]}</svg>;
 }
 
-/* Compact ministry statistic */
 function MetricCard({ label, value, detail, featured = false }) {
   return (
     <div
@@ -163,14 +193,15 @@ function Panel({ title, action, children, className = "" }) {
         <h3 className="text-[15px] font-semibold tracking-tight text-[#211d1a]">
           {title}
         </h3>
+
         {action}
       </div>
+
       {children}
     </section>
   );
 }
 
-/* Website visits and devotional participation */
 function ActivityChart({ data = [], yearly = false }) {
   const width = 760;
   const height = 245;
@@ -178,19 +209,23 @@ function ActivityChart({ data = [], yearly = false }) {
   const right = 12;
   const top = 18;
   const bottom = 34;
+
   const plotWidth = width - left - right;
   const plotHeight = height - top - bottom;
 
-  const reads = data.map(
-    (item) =>
-      Number(item.registered_reads || 0) +
-      Number(item.guest_reads || 0)
-  );
+  const getDate = (item) => item.date || item.day;
+
+  const getViews = (item) =>
+    Number(item.page_views ?? item.views ?? 0);
+
+  const getReads = (item) =>
+    Number(item.devotional_reads || 0);
 
   const max = Math.max(
     1,
-    ...data.map((item) => Number(item.views || 0)),
-    ...reads
+    ...data.map((item) =>
+      Math.max(getViews(item), getReads(item))
+    )
   );
 
   const x = (index) =>
@@ -202,19 +237,16 @@ function ActivityChart({ data = [], yearly = false }) {
   const y = (value) =>
     top + plotHeight - (Number(value || 0) / max) * plotHeight;
 
-  const viewPath = data
-    .map(
-      (item, index) =>
-        `${index === 0 ? "M" : "L"} ${x(index)} ${y(item.views)}`
-    )
-    .join(" ");
+  const makePath = (getter) =>
+    data
+      .map(
+        (item, index) =>
+          `${index === 0 ? "M" : "L"} ${x(index)} ${y(getter(item))}`
+      )
+      .join(" ");
 
-  const readPath = reads
-    .map(
-      (value, index) =>
-        `${index === 0 ? "M" : "L"} ${x(index)} ${y(value)}`
-    )
-    .join(" ");
+  const viewPath = makePath(getViews);
+  const readPath = makePath(getReads);
 
   const areaPath = data.length
     ? `${viewPath} L ${x(data.length - 1)} ${
@@ -226,7 +258,9 @@ function ActivityChart({ data = [], yearly = false }) {
     .map((_, index) => index)
     .filter((index) => {
       if (data.length <= 8) return true;
+
       const step = Math.ceil(data.length / 7);
+
       return index % step === 0 || index === data.length - 1;
     });
 
@@ -243,7 +277,7 @@ function ActivityChart({ data = [], yearly = false }) {
       <div className="flex flex-wrap items-center gap-5 pb-5">
         <div className="flex items-center gap-2 text-xs text-[#716a64]">
           <span className="h-2 w-2 rounded-full bg-[#991313]" />
-          Website visits
+          Website page views
         </div>
 
         <div className="flex items-center gap-2 text-xs text-[#716a64]">
@@ -256,7 +290,7 @@ function ActivityChart({ data = [], yearly = false }) {
         viewBox={`0 0 ${width} ${height}`}
         className="h-auto w-full overflow-visible"
         role="img"
-        aria-label="Website visits and devotional readings over time"
+        aria-label="Website page views and devotional readings over time"
       >
         {[0, 1, 2, 3].map((line) => {
           const yy = top + (plotHeight / 3) * line;
@@ -271,6 +305,7 @@ function ActivityChart({ data = [], yearly = false }) {
                 stroke="#f0ece7"
                 strokeDasharray="4 5"
               />
+
               <text
                 x={left - 9}
                 y={yy + 4}
@@ -313,115 +348,36 @@ function ActivityChart({ data = [], yearly = false }) {
         />
 
         {data.map((item, index) => (
-          <g key={item.day}>
+          <g key={getDate(item) || index}>
             <circle
               cx={x(index)}
-              cy={y(item.views)}
+              cy={y(getViews(item))}
               r="3.5"
               fill="#991313"
               stroke="white"
               strokeWidth="2"
             />
+
             <title>
-              {item.day}: {number(item.views)} website visits,{" "}
-              {number(reads[index])} devotional readings
+              {getDate(item)}: {number(getViews(item))} page views,{" "}
+              {number(getReads(item))} devotional readings
             </title>
           </g>
         ))}
 
         {labelIndexes.map((index) => (
           <text
-            key={data[index].day}
+            key={getDate(data[index]) || index}
             x={x(index)}
             y={height - 7}
             fontSize="10"
             textAnchor="middle"
             fill="#99918a"
           >
-            {dayLabel(data[index].day, yearly)}
+            {dayLabel(getDate(data[index]), yearly)}
           </text>
         ))}
       </svg>
-    </div>
-  );
-}
-
-function DeviceChart({ items = [] }) {
-  const colors = ["#991313", "#c6a47d", "#28384b", "#d9d0c6", "#8d8278"];
-
-  const total = items.reduce(
-    (sum, item) => sum + Number(item.views || 0),
-    0
-  );
-
-  let running = 0;
-
-  const gradient = items.length
-    ? items
-        .map((item, index) => {
-          const start = running;
-          const amount = total
-            ? (Number(item.views || 0) / total) * 100
-            : 0;
-
-          running += amount;
-
-          return `${colors[index % colors.length]} ${start}% ${running}%`;
-        })
-        .join(", ")
-    : "#eee8e1 0% 100%";
-
-  return (
-    <div className="flex flex-col items-center gap-8 sm:flex-row">
-      <div
-        className="relative grid h-44 w-44 shrink-0 place-items-center rounded-full"
-        style={{ background: `conic-gradient(${gradient})` }}
-      >
-        <div className="grid h-[116px] w-[116px] place-items-center rounded-full bg-white text-center">
-          <div>
-            <p className="text-2xl font-semibold tracking-tight text-[#211d1a]">
-              {number(total)}
-            </p>
-            <p className="mt-1 text-[10px] text-[#99918a]">Total visits</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="w-full space-y-4">
-        {items.length ? (
-          items.map((item, index) => (
-            <div
-              key={item.device_type}
-              className="flex items-center justify-between gap-4"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <span
-                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{
-                    backgroundColor: colors[index % colors.length],
-                  }}
-                />
-                <span className="truncate text-sm capitalize text-[#716a64]">
-                  {item.device_type}
-                </span>
-              </div>
-
-              <span className="text-sm font-semibold tabular-nums text-[#211d1a]">
-                {total
-                  ? `${(
-                      (Number(item.views) / total) *
-                      100
-                    ).toFixed(1)}%`
-                  : "0%"}
-              </span>
-            </div>
-          ))
-        ) : (
-          <p className="text-sm text-[#99918a]">
-            No device information available.
-          </p>
-        )}
-      </div>
     </div>
   );
 }
@@ -444,6 +400,7 @@ function HorizontalBars({ items = [], labelKey, valueKey }) {
     <div className="space-y-5">
       {items.map((item, index) => {
         const value = Number(item[valueKey] || 0);
+
         const label =
           labelKey === "page_path"
             ? pageName(item[labelKey])
@@ -455,6 +412,7 @@ function HorizontalBars({ items = [], labelKey, valueKey }) {
               <span className="min-w-0 truncate text-sm text-[#625b55]">
                 {label}
               </span>
+
               <span className="shrink-0 text-xs font-semibold tabular-nums text-[#211d1a]">
                 {number(value)}
               </span>
@@ -489,12 +447,15 @@ function ReadershipBreakdown({ traffic }) {
           <p className="text-3xl font-semibold tracking-tight text-[#211d1a]">
             {number(total)}
           </p>
+
           <p className="mt-1 text-xs text-[#99918a]">
             Estimated distinct readers
           </p>
         </div>
 
-        <span className="text-xs text-[#99918a]">Selected period</span>
+        <span className="text-xs text-[#99918a]">
+          Selected period
+        </span>
       </div>
 
       <div className="mb-6 flex h-3 overflow-hidden rounded-full bg-[#f1ede8]">
@@ -502,6 +463,7 @@ function ReadershipBreakdown({ traffic }) {
           className="h-full bg-[#991313]"
           style={{ width: `${registeredPercent}%` }}
         />
+
         <div
           className="h-full bg-[#c6a47d]"
           style={{ width: `${100 - registeredPercent}%` }}
@@ -514,9 +476,11 @@ function ReadershipBreakdown({ traffic }) {
             <span className="h-2 w-2 rounded-full bg-[#991313]" />
             <span className="text-xs text-[#77716c]">Registered</span>
           </div>
+
           <p className="text-2xl font-semibold text-[#211d1a]">
             {number(registered)}
           </p>
+
           <p className="mt-1 text-[11px] text-[#99918a]">
             {registeredPercent.toFixed(1)}% of readers
           </p>
@@ -527,15 +491,87 @@ function ReadershipBreakdown({ traffic }) {
             <span className="h-2 w-2 rounded-full bg-[#c6a47d]" />
             <span className="text-xs text-[#77716c]">Guest browsers</span>
           </div>
+
           <p className="text-2xl font-semibold text-[#211d1a]">
             {number(guests)}
           </p>
+
           <p className="mt-1 text-[11px] text-[#99918a]">
             {(100 - registeredPercent).toFixed(1)}% of readers
           </p>
         </div>
       </div>
     </div>
+  );
+}
+
+function RetentionPanel({ readership }) {
+  return (
+    <Panel title="Reader Retention">
+      <div className="grid grid-cols-2 gap-6">
+        <div>
+          <p className="text-xs text-[#928981]">
+            Returning readers
+          </p>
+
+          <p className="mt-2 text-3xl font-semibold tracking-tight text-[#211d1a]">
+            {number(readership?.returning_readers)}
+          </p>
+        </div>
+
+        <div>
+          <p className="text-xs text-[#928981]">
+            First-time readers
+          </p>
+
+          <p className="mt-2 text-3xl font-semibold tracking-tight text-[#211d1a]">
+            {number(readership?.first_time_readers)}
+          </p>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+function PopularEpisodes({ items = [] }) {
+  return (
+    <Panel title="Most-Read Devotional Episodes">
+      {items.length ? (
+        <div className="space-y-5">
+          {items.map((episode, index) => (
+            <div
+              key={episode.episode_number ?? index}
+              className="flex items-center justify-between gap-4"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[#211d1a]">
+                  Episode {episode.episode_number}
+                </p>
+
+                <p className="mt-1 text-xs text-[#928981]">
+                  {number(episode.registered_reads)} registered ·{" "}
+                  {number(episode.guest_reads)} guest reads
+                </p>
+              </div>
+
+              <div className="shrink-0 text-right">
+                <p className="text-sm font-semibold tabular-nums text-[#211d1a]">
+                  {number(episode.unique_readers)}
+                </p>
+
+                <p className="mt-1 text-[10px] text-[#928981]">
+                  Readers
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="py-5 text-sm text-[#99918a]">
+          No devotional reading data for this period.
+        </p>
+      )}
+    </Panel>
   );
 }
 
@@ -557,13 +593,23 @@ function AnalyticsDashboard() {
 
   const generatedAt = new Date();
 
-  const reportRange = useMemo(() => {
-    const end = new Date();
-    const start = new Date();
-    start.setDate(start.getDate() - (days - 1));
+  const reportDates = useMemo(() => {
+    const end = getGhanaDateString();
 
-    return `${dateLabel(start)} – ${dateLabel(end)}`;
-  }, [days, traffic]);
+    return {
+      start: shiftDate(end, -(days - 1)),
+      end,
+    };
+  }, [days]);
+
+  const reportRange = useMemo(
+    () =>
+      `${dateLabel(reportDates.start)} – ${dateLabel(reportDates.end)}`,
+    [reportDates]
+  );
+
+  const overview = traffic?.overview || {};
+  const readership = traffic?.readership || {};
 
   const loadOverview = useCallback(
     async (isRefresh = false) => {
@@ -574,9 +620,11 @@ function AnalyticsDashboard() {
 
       try {
         const [trafficResult, usersResult] = await Promise.all([
-          supabase.rpc("get_analytics_summary", {
-            p_days: days,
+          supabase.rpc("get_website_dashboard_summary", {
+            p_start_date: reportDates.start,
+            p_end_date: reportDates.end,
           }),
+
           supabase.rpc("get_user_analytics_summary"),
         ]);
 
@@ -586,13 +634,13 @@ function AnalyticsDashboard() {
         setTraffic(trafficResult.data || {});
         setUsers(usersResult.data || {});
       } catch (err) {
-        setError(err.message || "Unable to load ministry reports.");
+        setError(err.message || "Unable to load website analytics.");
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [days]
+    [reportDates]
   );
 
   const loadUserList = useCallback(async () => {
@@ -628,131 +676,122 @@ function AnalyticsDashboard() {
     if (tab !== "community") return;
 
     const timer = setTimeout(loadUserList, 300);
+
     return () => clearTimeout(timer);
   }, [tab, loadUserList]);
 
-  const totals = useMemo(
-    () => ({
-      registeredReads: Number(traffic?.registered_reads || 0),
-      guestReads: Number(traffic?.guest_reads || 0),
-      registeredReaders: Number(traffic?.registered_readers || 0),
-      guestReaders: Number(traffic?.guest_readers || 0),
-    }),
-    [traffic]
-  );
-
   const exportReport = () => {
     if (!traffic) return;
+
+    const dailyActivity = traffic.daily_activity || [];
+    const popularPages = traffic.popular_pages || [];
+    const popularEpisodes = traffic.popular_episodes || [];
 
     const reportDate = new Date().toLocaleString("en-GB");
 
     const rows = [
       ["MACHAIRA"],
-      ["MINISTRY ACTIVITY REPORT"],
+      ["WEBSITE ANALYTICS REPORT"],
       ["Reporting period", selectedPeriod.title],
       ["Dates covered", reportRange],
+      ["Timezone", GHANA_TIME_ZONE],
       ["Prepared", reportDate],
       [],
       ["01. WEBSITE ACTIVITY"],
       ["Measure", "Total"],
-      ["Website page views", traffic.page_views || 0],
-      ["Distinct browser visitors", traffic.unique_visitors || 0],
-      ["Website sessions", traffic.sessions || 0],
+      ["Website page views", overview.page_views || 0],
+      ["Distinct browser visitors", overview.unique_visitors || 0],
+      ["Website sessions", overview.sessions || 0],
       [],
       ["02. DEVOTIONAL PARTICIPATION"],
       ["Measure", "Total"],
-      ["Registered devotional readings", totals.registeredReads],
-      ["Guest devotional readings", totals.guestReads],
-      ["Total devotional readings", traffic.total_devotional_reads || 0],
-      ["Logged-in readers", totals.registeredReaders],
-      ["Guest browser readers", totals.guestReaders],
-      [
-        "Estimated distinct readers",
-        totals.registeredReaders + totals.guestReaders,
-      ],
+      ["Registered devotional readings", overview.registered_reads || 0],
+      ["Guest devotional readings", overview.guest_reads || 0],
+      ["Total devotional readings", overview.devotional_reads || 0],
+      ["Registered readers", overview.registered_readers || 0],
+      ["Guest readers", overview.guest_readers || 0],
       [],
-      ["03. COMMUNITY"],
+      ["03. READER RETENTION"],
       ["Measure", "Total"],
-      ["Logged-in Users", users?.total_users || 0],
-      ["New members in the last 30 days", users?.new_users_30_days || 0],
+      ["Returning readers", readership.returning_readers || 0],
+      ["First-time readers", readership.first_time_readers || 0],
+      [],
+      ["04. COMMUNITY ACCOUNT SUMMARY"],
+      ["Measure", "Total"],
+      ["Logged-in accounts", users?.total_users || 0],
+      ["New accounts in the last 30 days", users?.new_users_30_days || 0],
       ["Members active today", users?.daily_active_users || 0],
       ["Members active this week", users?.weekly_active_users || 0],
       ["Members active this month", users?.monthly_active_users || 0],
       ["Google accounts", users?.google_users || 0],
       ["Email accounts", users?.email_users || 0],
       [],
-      ["04. DAILY ACTIVITY"],
+      ["05. DAILY WEBSITE ACTIVITY"],
       [
         "Date",
-        "Website page views",
+        "Page views",
         "Distinct visitors",
-        "Registered readings",
-        "Guest readings",
-        "Logged-in readers",
-        "Guest readers",
+        "Devotional readings",
+        "Comments",
+        "Replies",
+        "Likes",
       ],
-      ...(traffic.daily_trend || []).map((item) => [
-        item.day,
-        item.views || 0,
+      ...dailyActivity.map((item) => [
+        item.date || item.day,
+        item.page_views ?? item.views ?? 0,
         item.visitors || 0,
-        item.registered_reads || 0,
-        item.guest_reads || 0,
-        item.registered_readers || 0,
-        item.guest_readers || 0,
+        item.devotional_reads || 0,
+        item.comments || 0,
+        item.replies || 0,
+        item.likes || 0,
       ]),
       [],
-      ["05. MOST VISITED PAGES"],
+      ["06. MOST VISITED PAGES"],
       ["Page", "Page views"],
-      ...(traffic.top_pages || []).map((item) => [
+      ...popularPages.map((item) => [
         pageName(item.page_path),
         item.views || 0,
       ]),
       [],
-      ["06. VISITS BY DEVICE"],
-      ["Device", "Page views"],
-      ...(traffic.devices || []).map((item) => [
-        item.device_type,
-        item.views || 0,
-      ]),
-      [],
-      ["07. SOURCES OF VISITS"],
-      ["Source", "Visits"],
-      ...(traffic.sources || []).map((item) => [
-        item.source,
-        item.visits || 0,
+      ["07. MOST-READ DEVOTIONAL EPISODES"],
+      ["Episode", "Registered reads", "Guest reads", "Unique readers"],
+      ...popularEpisodes.map((item) => [
+        item.episode_number,
+        item.registered_reads || 0,
+        item.guest_reads || 0,
+        item.unique_readers || 0,
       ]),
       [],
       ["REPORT NOTES"],
       [
-        "Guest readers are counted using distinct browser identifiers and should not be interpreted as verified individual identities.",
+        "Guest readers are estimated using distinct browser identifiers and do not represent verified individual identities.",
       ],
       [
         "Website page views and qualifying devotional readings are separate measures.",
       ],
       [
-        "Community activity figures are supplied by the membership summary report.",
+        "Community account figures are supplied by the membership summary and are not presented as website-origin registrations.",
       ],
       [],
       ["Machaira Ministry"],
     ];
 
-    const filename = `Machaira-Ministry-Report-${days}-Days-${new Date()
-      .toISOString()
-      .slice(0, 10)}.csv`;
+    const filename = `Machaira-Website-Analytics-${days}-Days-${getGhanaDateString()}.csv`;
 
     downloadCSV(filename, rows);
   };
 
   const refresh = () => {
-    if (tab === "community") loadUserList();
-    else loadOverview(true);
+    if (tab === "community") {
+      loadUserList();
+    } else {
+      loadOverview(true);
+    }
   };
 
   return (
     <main className="min-h-screen bg-[#f7f6f3] px-4 py-6 text-[#211d1a] sm:px-7 sm:py-9 lg:px-10">
       <div className="mx-auto max-w-[1500px]">
-
-        {/* Screen header */}
         <header className="mb-8 flex flex-col justify-between gap-6 border-b border-[#e8e2db] pb-7 lg:flex-row lg:items-end">
           <div>
             <h1 className="text-3xl font-semibold tracking-[-0.055em] text-[#211d1a] sm:text-5xl">
@@ -791,27 +830,28 @@ function AnalyticsDashboard() {
           </div>
         </header>
 
-        {/* Print report heading */}
         <div className="mb-7 hidden print:block">
           <div className="border-b-2 border-[#991313] pb-4">
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#991313]">
               MACHAIRA
             </p>
+
             <h2 className="mt-2 text-2xl font-semibold text-[#211d1a]">
               {tab === "overview"
                 ? selectedPeriod.title
                 : "Community Report"}
             </h2>
+
             <p className="mt-2 text-xs text-[#716a64]">
               {tab === "overview" ? reportRange : "Registered community"}
             </p>
+
             <p className="mt-1 text-[10px] text-[#928981]">
               Prepared: {generatedAt.toLocaleString("en-GB")}
             </p>
           </div>
         </div>
 
-        {/* Navigation and reporting period */}
         <div className="mb-7 flex flex-col justify-between gap-5 sm:flex-row sm:items-center print:hidden">
           <nav className="flex gap-1 rounded-xl border border-[#eae4dd] bg-white p-1">
             {[
@@ -857,19 +897,16 @@ function AnalyticsDashboard() {
           </div>
         )}
 
-        {/* Overview */}
         {tab === "overview" &&
           (loading ? (
             <div className="grid min-h-[400px] place-items-center text-sm text-[#928981] print:hidden">
               <div className="flex items-center gap-3">
                 <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#eadbd6] border-t-[#991313]" />
-                Preparing ministry report
+                Preparing website report
               </div>
             </div>
           ) : (
             <div className="space-y-7 animate-[fadeIn_.3s_ease-out]">
-
-              {/* Website activity */}
               <section>
                 <div className="mb-4">
                   <h2 className="text-sm font-semibold text-[#514c47]">
@@ -880,26 +917,28 @@ function AnalyticsDashboard() {
                 <MetricGrid>
                   <MetricCard
                     label="Page views"
-                    value={traffic?.page_views}
+                    value={overview.page_views}
                     featured
                   />
+
                   <MetricCard
                     label="Distinct visitors"
-                    value={traffic?.unique_visitors}
+                    value={overview.unique_visitors}
                   />
+
                   <MetricCard
                     label="Website sessions"
-                    value={traffic?.sessions}
+                    value={overview.sessions}
                   />
+
                   <MetricCard
-                    label="Logged-in Users"
+                    label="Logged-in accounts"
                     value={users?.total_users}
-                    detail={`${number(users?.new_users_30_days)} new in the last 30 days`}
+                    detail={`${number(users?.new_users_30_days)} new accounts in the last 30 days`}
                   />
                 </MetricGrid>
               </section>
 
-              {/* Activity chart */}
               <Panel
                 title="Website Visits & Devotional Readings"
                 action={
@@ -909,12 +948,11 @@ function AnalyticsDashboard() {
                 }
               >
                 <ActivityChart
-                  data={traffic?.daily_trend || []}
+                  data={traffic?.daily_activity || []}
                   yearly={days === 365}
                 />
               </Panel>
 
-              {/* Devotional participation */}
               <section>
                 <div className="mb-4">
                   <h2 className="text-sm font-semibold text-[#514c47]">
@@ -925,28 +963,33 @@ function AnalyticsDashboard() {
                 <MetricGrid>
                   <MetricCard
                     label="Estimated readers"
-                    value={totals.registeredReaders + totals.guestReaders}
+                    value={
+                      Number(overview.registered_readers || 0) +
+                      Number(overview.guest_readers || 0)
+                    }
                     featured
                   />
+
                   <MetricCard
-                    label="Logged-in readers"
-                    value={totals.registeredReaders}
+                    label="Registered readers"
+                    value={overview.registered_readers}
                   />
+
                   <MetricCard
                     label="Guest readers"
-                    value={totals.guestReaders}
+                    value={overview.guest_readers}
                   />
+
                   <MetricCard
                     label="Completed readings"
-                    value={traffic?.total_devotional_reads}
+                    value={overview.devotional_reads}
                   />
                 </MetricGrid>
               </section>
 
-              {/* Participation and community */}
               <div className="grid gap-7 lg:grid-cols-2">
                 <Panel title="Participation">
-                  <ReadershipBreakdown traffic={traffic} />
+                  <ReadershipBreakdown traffic={overview} />
                 </Panel>
 
                 <Panel title="Community">
@@ -955,10 +998,13 @@ function AnalyticsDashboard() {
                       ["Active today", users?.daily_active_users],
                       ["Active this week", users?.weekly_active_users],
                       ["Active this month", users?.monthly_active_users],
-                      ["New members", users?.new_users_30_days],
+                      ["New accounts", users?.new_users_30_days],
                     ].map(([label, value]) => (
                       <div key={label}>
-                        <p className="text-xs text-[#928981]">{label}</p>
+                        <p className="text-xs text-[#928981]">
+                          {label}
+                        </p>
+
                         <p className="mt-2 text-3xl font-semibold tracking-tight text-[#211d1a]">
                           {number(value)}
                         </p>
@@ -968,14 +1014,20 @@ function AnalyticsDashboard() {
 
                   <div className="mt-8 border-t border-[#eee8e1] pt-5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#928981]">Google accounts</span>
+                      <span className="text-[#928981]">
+                        Google accounts
+                      </span>
+
                       <strong className="text-[#211d1a]">
                         {number(users?.google_users)}
                       </strong>
                     </div>
 
                     <div className="mt-4 flex items-center justify-between text-xs">
-                      <span className="text-[#928981]">Email accounts</span>
+                      <span className="text-[#928981]">
+                        Email accounts
+                      </span>
+
                       <strong className="text-[#211d1a]">
                         {number(users?.email_users)}
                       </strong>
@@ -984,33 +1036,45 @@ function AnalyticsDashboard() {
                 </Panel>
               </div>
 
-              {/* Pages and devices */}
               <div className="grid gap-7 lg:grid-cols-2">
                 <Panel title="Most Visited Pages">
                   <HorizontalBars
-                    items={traffic?.top_pages || []}
+                    items={traffic?.popular_pages || []}
                     labelKey="page_path"
                     valueKey="views"
                   />
                 </Panel>
 
-                <Panel title="Visits by Device">
-                  <DeviceChart items={traffic?.devices || []} />
-                </Panel>
+                <RetentionPanel readership={readership} />
               </div>
 
-              {/* Sources */}
-              <Panel title="Where Visitors Come From">
-                <HorizontalBars
-                  items={traffic?.sources || []}
-                  labelKey="source"
-                  valueKey="visits"
-                />
+              <PopularEpisodes
+                items={traffic?.popular_episodes || []}
+              />
+
+              <Panel title="Website Engagement">
+                <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-4">
+                  {[
+                    ["Comments", overview.comments],
+                    ["Replies", overview.replies],
+                    ["Likes", overview.likes],
+                    ["Devotional readings", overview.devotional_reads],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <p className="text-xs text-[#928981]">
+                        {label}
+                      </p>
+
+                      <p className="mt-2 text-2xl font-semibold tracking-tight text-[#211d1a]">
+                        {number(value)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
               </Panel>
             </div>
           ))}
 
-        {/* Community */}
         {tab === "community" && (
           <section className="animate-[fadeIn_.3s_ease-out]">
             <div className="mb-5">
@@ -1021,14 +1085,16 @@ function AnalyticsDashboard() {
 
             <div className="mb-7 flex flex-wrap gap-3">
               <MetricCard
-                label="Logged-in Users"
+                label="Logged-in accounts"
                 value={users?.total_users}
                 featured
               />
+
               <MetricCard
-                label="New members"
+                label="New accounts"
                 value={users?.new_users_30_days}
               />
+
               <MetricCard
                 label="Active this month"
                 value={users?.monthly_active_users}
@@ -1063,12 +1129,29 @@ function AnalyticsDashboard() {
                 <table className="w-full min-w-[820px] text-left">
                   <thead>
                     <tr className="border-b border-[#eee8e1] bg-[#faf9f7] text-[10px] uppercase tracking-[0.1em] text-[#928981]">
-                      <th className="px-6 py-4 font-semibold">Member</th>
-                      <th className="px-4 py-4 font-semibold">Date joined</th>
-                      <th className="px-4 py-4 font-semibold">Account</th>
-                      <th className="px-4 py-4 font-semibold">Readings</th>
-                      <th className="px-4 py-4 font-semibold">Streak</th>
-                      <th className="px-6 py-4 font-semibold">Last activity</th>
+                      <th className="px-6 py-4 font-semibold">
+                        Member
+                      </th>
+
+                      <th className="px-4 py-4 font-semibold">
+                        Date joined
+                      </th>
+
+                      <th className="px-4 py-4 font-semibold">
+                        Account
+                      </th>
+
+                      <th className="px-4 py-4 font-semibold">
+                        Readings
+                      </th>
+
+                      <th className="px-4 py-4 font-semibold">
+                        Streak
+                      </th>
+
+                      <th className="px-6 py-4 font-semibold">
+                        Last activity
+                      </th>
                     </tr>
                   </thead>
 
@@ -1092,6 +1175,7 @@ function AnalyticsDashboard() {
                             <p className="text-sm font-semibold text-[#292521]">
                               {user.name || "Unnamed member"}
                             </p>
+
                             <p className="mt-1 text-xs text-[#928981]">
                               {user.email}
                             </p>
@@ -1144,7 +1228,9 @@ function AnalyticsDashboard() {
                   <button
                     disabled={offset === 0 || userLoading}
                     onClick={() =>
-                      setOffset((value) => Math.max(0, value - PAGE_SIZE))
+                      setOffset((value) =>
+                        Math.max(0, value - PAGE_SIZE)
+                      )
                     }
                     className="rounded-lg border border-[#e8e2db] px-4 py-2.5 text-xs font-semibold text-[#716a64] transition hover:border-[#991313] hover:text-[#991313] disabled:opacity-35"
                   >
@@ -1152,8 +1238,12 @@ function AnalyticsDashboard() {
                   </button>
 
                   <button
-                    disabled={userLoading || userList.length < PAGE_SIZE}
-                    onClick={() => setOffset((value) => value + PAGE_SIZE)}
+                    disabled={
+                      userLoading || userList.length < PAGE_SIZE
+                    }
+                    onClick={() =>
+                      setOffset((value) => value + PAGE_SIZE)
+                    }
                     className="rounded-lg border border-[#e8e2db] px-4 py-2.5 text-xs font-semibold text-[#716a64] transition hover:border-[#991313] hover:text-[#991313] disabled:opacity-35"
                   >
                     Next
@@ -1167,8 +1257,15 @@ function AnalyticsDashboard() {
 
       <style>{`
         @keyframes fadeIn {
-          from { opacity: 0; transform: translateY(5px); }
-          to { opacity: 1; transform: translateY(0); }
+          from {
+            opacity: 0;
+            transform: translateY(5px);
+          }
+
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
         }
 
         @media print {
