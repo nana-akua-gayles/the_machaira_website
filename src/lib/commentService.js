@@ -1,49 +1,80 @@
-import { supabase } from "./supabaseClient";
 
-/**
- * Get all comments for a devotional episode, along with each
- * commenter's profile (name + avatar), newest first.
- * Guest comments have no profile, so their typed name is used instead.
- */
+import { supabase } from "./supabaseClient";
+import { getAnalyticsVisitorId } from "./analytics";
+
+async function recordActivity({
+  eventKey,
+  eventType,
+  userId = null,
+  episodeNumber,
+  entityId,
+  guestName = null,
+}) {
+  try {
+    const visitorId = getAnalyticsVisitorId();
+
+    const { error } = await supabase
+      .from("website_activity_events")
+      .insert({
+        event_key: eventKey,
+        event_type: eventType,
+        user_id: userId,
+        visitor_id: visitorId,
+        episode_number: episodeNumber,
+        entity_id: String(entityId),
+        guest_name: guestName,
+        page_path: "/devotional",
+      });
+
+    if (error) {
+      console.error("[analytics] Activity recording failed:", error.message);
+    }
+  } catch (error) {
+    console.error("[analytics] Activity recording failed:", error);
+  }
+}
+
 export async function getCommentsForEpisode(episodeNumber) {
   try {
     const { data: comments, error } = await supabase
       .from("devotional_comments")
-      .select("id, user_id, guest_name, episode_number, content, created_at, likes_count, parent_id")
+      .select(
+        "id, user_id, guest_name, episode_number, content, created_at, likes_count, parent_id"
+      )
       .eq("episode_number", episodeNumber)
       .order("created_at", { ascending: false });
 
-    if (error) {
-      console.error("Error fetching comments:", error);
-      throw error;
-    }
+    if (error) throw error;
+    if (!comments?.length) return [];
 
-    if (!comments || comments.length === 0) {
-      return [];
-    }
+    const userIds = [
+      ...new Set(comments.map((comment) => comment.user_id).filter(Boolean)),
+    ];
 
-    const userIds = [...new Set(comments.map((c) => c.user_id).filter(Boolean))];
     let profileById = new Map();
 
-    if (userIds.length > 0) {
+    if (userIds.length) {
       const { data: profiles, error: profilesError } = await supabase
         .from("profiles")
         .select("id, name, avatar_url")
         .in("id", userIds);
 
-      if (profilesError) {
-        console.error("Error fetching comment authors:", profilesError);
-        throw profilesError;
-      }
+      if (profilesError) throw profilesError;
 
-      profileById = new Map(profiles.map((p) => [p.id, p]));
+      profileById = new Map(
+        profiles.map((profile) => [profile.id, profile])
+      );
     }
 
     return comments.map((comment) => ({
       ...comment,
       author: comment.user_id
         ? profileById.get(comment.user_id) || null
-        : { id: null, name: comment.guest_name, avatar_url: null },
+        : {
+            id: null,
+            name: comment.guest_name,
+            avatar_url: null,
+          },
     }));
   } catch (error) {
     console.error("getCommentsForEpisode failed:", error);
@@ -51,17 +82,19 @@ export async function getCommentsForEpisode(episodeNumber) {
   }
 }
 
-/**
- * Post a new comment on a devotional episode.
- * Pass parentId to post it as a reply to another comment.
- */
-export async function addComment(episodeNumber, userId, content, parentId = null) {
+export async function addComment(
+  episodeNumber,
+  userId,
+  content,
+  parentId = null
+) {
   try {
     const row = {
       episode_number: episodeNumber,
       user_id: userId,
       content,
     };
+
     if (parentId) row.parent_id = parentId;
 
     const { data, error } = await supabase
@@ -70,10 +103,15 @@ export async function addComment(episodeNumber, userId, content, parentId = null
       .select()
       .single();
 
-    if (error) {
-      console.error("Error adding comment:", error);
-      throw error;
-    }
+    if (error) throw error;
+
+    await recordActivity({
+      eventKey: `comment:${data.id}`,
+      eventType: parentId ? "devotional_reply" : "devotional_comment",
+      userId,
+      episodeNumber,
+      entityId: data.id,
+    });
 
     return data;
   } catch (error) {
@@ -82,17 +120,19 @@ export async function addComment(episodeNumber, userId, content, parentId = null
   }
 }
 
-/**
- * Post a comment as a guest (no account). Needs a name of 2 to 40 characters.
- * Pass parentId to post it as a reply to another comment.
- */
-export async function addGuestComment(episodeNumber, guestName, content, parentId = null) {
+export async function addGuestComment(
+  episodeNumber,
+  guestName,
+  content,
+  parentId = null
+) {
   try {
     const row = {
       episode_number: episodeNumber,
       guest_name: guestName,
       content,
     };
+
     if (parentId) row.parent_id = parentId;
 
     const { data, error } = await supabase
@@ -101,10 +141,15 @@ export async function addGuestComment(episodeNumber, guestName, content, parentI
       .select()
       .single();
 
-    if (error) {
-      console.error("Error adding guest comment:", error);
-      throw error;
-    }
+    if (error) throw error;
+
+    await recordActivity({
+      eventKey: `comment:${data.id}`,
+      eventType: parentId ? "devotional_reply" : "devotional_comment",
+      episodeNumber,
+      entityId: data.id,
+      guestName,
+    });
 
     return data;
   } catch (error) {
@@ -113,9 +158,6 @@ export async function addGuestComment(episodeNumber, guestName, content, parentI
   }
 }
 
-/**
- * Get the ids of the comments in an episode that this user has liked.
- */
 export async function getLikedCommentIds(userId, episodeNumber) {
   try {
     const { data, error } = await supabase
@@ -124,10 +166,7 @@ export async function getLikedCommentIds(userId, episodeNumber) {
       .eq("user_id", userId)
       .eq("devotional_comments.episode_number", episodeNumber);
 
-    if (error) {
-      console.error("Error fetching liked comments:", error);
-      throw error;
-    }
+    if (error) throw error;
 
     return (data || []).map((row) => row.comment_id);
   } catch (error) {
@@ -136,19 +175,36 @@ export async function getLikedCommentIds(userId, episodeNumber) {
   }
 }
 
-/**
- * Like a comment as this user. Returns false if they had already liked it.
- */
 export async function likeComment(commentId, userId) {
   try {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("devotional_comment_likes")
-      .insert({ comment_id: commentId, user_id: userId });
+      .insert({
+        comment_id: commentId,
+        user_id: userId,
+      })
+      .select("created_at")
+      .single();
 
     if (error) {
       if (error.code === "23505") return false;
-      console.error("Error liking comment:", error);
       throw error;
+    }
+
+    const { data: comment } = await supabase
+      .from("devotional_comments")
+      .select("episode_number")
+      .eq("id", commentId)
+      .maybeSingle();
+
+    if (comment) {
+      await recordActivity({
+        eventKey: `like:${commentId}:${userId}:${data.created_at}`,
+        eventType: "devotional_like",
+        userId,
+        episodeNumber: comment.episode_number,
+        entityId: commentId,
+      });
     }
 
     return true;
@@ -158,9 +214,6 @@ export async function likeComment(commentId, userId) {
   }
 }
 
-/**
- * Remove this user's like from a comment. Returns false if there was none.
- */
 export async function unlikeComment(commentId, userId) {
   try {
     const { data, error } = await supabase
@@ -170,21 +223,15 @@ export async function unlikeComment(commentId, userId) {
       .eq("user_id", userId)
       .select("comment_id");
 
-    if (error) {
-      console.error("Error unliking comment:", error);
-      throw error;
-    }
+    if (error) throw error;
 
-    return Boolean(data && data.length > 0);
+    return Boolean(data?.length);
   } catch (error) {
     console.error("unlikeComment failed:", error);
     throw error;
   }
 }
 
-/**
- * Change the text of a comment. Only the comment's own author can do this.
- */
 export async function editComment(commentId, userId, content) {
   try {
     const { data, error } = await supabase
@@ -195,14 +242,8 @@ export async function editComment(commentId, userId, content) {
       .select("id, content")
       .maybeSingle();
 
-    if (error) {
-      console.error("Error editing comment:", error);
-      throw error;
-    }
-
-    if (!data) {
-      throw new Error("We couldn't edit this comment.");
-    }
+    if (error) throw error;
+    if (!data) throw new Error("We couldn't edit this comment.");
 
     return data;
   } catch (error) {
@@ -211,9 +252,6 @@ export async function editComment(commentId, userId, content) {
   }
 }
 
-/**
- * Delete a comment (and its replies). Only the comment's own author can do this.
- */
 export async function deleteComment(commentId, userId) {
   try {
     const { data, error } = await supabase
@@ -223,12 +261,8 @@ export async function deleteComment(commentId, userId) {
       .eq("user_id", userId)
       .select("id");
 
-    if (error) {
-      console.error("Error deleting comment:", error);
-      throw error;
-    }
-
-    if (!data || data.length === 0) {
+    if (error) throw error;
+    if (!data?.length) {
       throw new Error("We couldn't delete this comment.");
     }
   } catch (error) {
