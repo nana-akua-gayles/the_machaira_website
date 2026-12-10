@@ -1,25 +1,41 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
+
 import DevotionalContent from "./devotionalFeatures/DevotionalContent";
 import DevotionalDateNav from "./devotionalFeatures/DevotionalDateNav";
 import DevotionalSidebar from "./devotionalFeatures/DevotionalSidebar";
 import DevotionalPrevNext from "./devotionalFeatures/DevotionalPrevNext";
 import DevotionalAudio from "./devotionalFeatures/DevotionalAudio";
 import DevotionalPrintView from "./devotionalFeatures/DevotionalPrintView";
-import { formatDevotionalTitle, formatDate } from "./devotionalFeatures/formatDevotional";
+
+import {
+  formatDevotionalTitle,
+  formatDate,
+} from "./devotionalFeatures/formatDevotional";
+
 import { parseDevotionalContent } from "./devotionalFeatures/parseDevotionalContent";
+
 import {
   getDevotionalById,
+  getDevotionalBySlug,
+  getDevotionalPath,
   getDevotionalByDate,
   getPreviousDevotional,
   getNextDevotional,
 } from "../../lib/devotionalService";
+
 import {
   recordDevotionalActivity,
   isTodaysDevotional,
 } from "../../lib/recordDevotionalActivity";
+
 import apostleBennieAvatar from "../../assets/images/Apostle1.jpg";
 import DevotionalComments from "./devotionalFeatures/DevotionalComments";
 import "./devotional.css";
@@ -55,7 +71,10 @@ function DevotionalReader() {
   const [printJob, setPrintJob] = useState(null);
   const [preparing, setPreparing] = useState(false);
 
-  // Load devotional
+  // ==========================================
+  // LOAD DEVOTIONAL
+  // ==========================================
+
   useEffect(() => {
     let cancelled = false;
 
@@ -66,15 +85,31 @@ function DevotionalReader() {
         setDateNotice(null);
         setDateEmptyState(null);
 
-        const data = await getDevotionalById(id);
+        // Slug URLs begin with "episode-".
+        // Other URLs are treated as existing database IDs.
+        const isSlug = /^episode-\d+(?:-|$)/i.test(id);
+
+        const data = isSlug
+          ? await getDevotionalBySlug(id)
+          : await getDevotionalById(id);
 
         if (cancelled) return;
 
         if (!data) {
+          setDevotional(null);
           setError("This devotional could not be found.");
           setPrevDevotional(null);
           setNextDevotional(null);
           return;
+        }
+
+        // Redirect old ID links and outdated slugs
+        // to the canonical full-title URL.
+        const canonicalPath = getDevotionalPath(data);
+        const canonicalSlug = canonicalPath.split("/").pop();
+
+        if (id !== canonicalSlug) {
+          navigate(canonicalPath, { replace: true });
         }
 
         setDevotional(data);
@@ -104,7 +139,7 @@ function DevotionalReader() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, navigate]);
 
   const parsed = useMemo(
     () =>
@@ -124,20 +159,17 @@ function DevotionalReader() {
   const recordingRef = useRef(false);
   const readEndRef = useRef(null);
 
-  // Reset tracking when the devotional changes.
+  // Reset tracking when the actual devotional changes.
+  // This works for both numeric IDs and title slugs.
   useEffect(() => {
     recordedRef.current = false;
     recordingRef.current = false;
-  }, [id]);
+  }, [devotional?.id]);
 
   // Wait until loading finishes so the reading-end
   // element is actually present in the DOM.
   useEffect(() => {
-    if (
-      loading ||
-      !devotional ||
-      String(devotional.id) !== String(id)
-    ) {
+    if (loading || !devotional) {
       return;
     }
 
@@ -295,7 +327,7 @@ function DevotionalReader() {
         handleVisibilityChange
       );
     };
-  }, [devotional, id, loading]);
+  }, [devotional, loading]);
 
   // ==========================================
   // PRINTING
@@ -386,7 +418,7 @@ function DevotionalReader() {
 
       if (data) {
         setDateNotice(null);
-        navigate(`/devotional/${data.id}`);
+        navigate(getDevotionalPath(data));
       } else {
         setDateNotice(null);
         setDateEmptyState({
@@ -543,6 +575,7 @@ function DevotionalReader() {
   const prevFormatted = prevDevotional
     ? {
         id: prevDevotional.id,
+        path: getDevotionalPath(prevDevotional),
         title: formatDevotionalTitle(prevDevotional.title).mainTitle,
         date: formatDate(prevDevotional.created_at),
       }
@@ -551,6 +584,7 @@ function DevotionalReader() {
   const nextFormatted = nextDevotional
     ? {
         id: nextDevotional.id,
+        path: getDevotionalPath(nextDevotional),
         title: formatDevotionalTitle(nextDevotional.title).mainTitle,
         date: formatDate(nextDevotional.created_at),
       }
