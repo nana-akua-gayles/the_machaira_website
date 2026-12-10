@@ -1,4 +1,6 @@
+
 import { useState, useEffect, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import { X, Check, ArrowRight } from "lucide-react";
 import devotionalImage from "../assets/images/seated.png";
 
@@ -8,7 +10,25 @@ export default function DevotionalOverlay({ onReadDevotional }) {
   const [isSnoozed, setIsSnoozed] = useState(false);
   const snoozeTimer = useRef(null);
 
+  const location = useLocation();
+
+  const isDevotionalPage =
+    location.pathname === "/devotional" ||
+    location.pathname.startsWith("/devotional/");
+
   useEffect(() => {
+    if (isDevotionalPage) {
+      setIsVisible(false);
+      setIsExpanded(false);
+
+      if (snoozeTimer.current) {
+        clearTimeout(snoozeTimer.current);
+        snoozeTimer.current = null;
+      }
+
+      return;
+    }
+
     const dismissedDate = localStorage.getItem(
       "devotional_prompt_dismissed_date"
     );
@@ -22,17 +42,17 @@ export default function DevotionalOverlay({ onReadDevotional }) {
     }, 120000);
 
     return () => clearTimeout(timer);
-  }, []);
+  }, [isDevotionalPage]);
 
   useEffect(() => {
-    if (!isVisible || isExpanded || isSnoozed) return;
+    if (!isVisible || isExpanded || isSnoozed || isDevotionalPage) return;
 
     const expandTimer = setTimeout(() => {
       setIsExpanded(true);
     }, 30000);
 
     return () => clearTimeout(expandTimer);
-  }, [isVisible, isExpanded, isSnoozed]);
+  }, [isVisible, isExpanded, isSnoozed, isDevotionalPage]);
 
   useEffect(() => {
     return () => {
@@ -108,7 +128,7 @@ export default function DevotionalOverlay({ onReadDevotional }) {
     setIsExpanded(true);
   };
 
-  if (!isVisible) return null;
+  if (!isVisible || isDevotionalPage) return null;
 
   return (
     <>
@@ -161,7 +181,6 @@ export default function DevotionalOverlay({ onReadDevotional }) {
           className="devotional-slide-up fixed bottom-3 left-3 right-3 z-50 max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-[26px] border border-[#E9DCD3] bg-[#FCF9F4] text-[#302625] shadow-[0_18px_60px_rgba(43,20,20,0.22)] sm:bottom-6 sm:left-auto sm:right-6 sm:w-[440px] lg:bottom-8 lg:right-8 lg:w-[580px] lg:max-w-[calc(100vw-4rem)]"
         >
           <div className="relative overflow-hidden bg-gradient-to-br from-[#F8EEE5] via-[#FCF9F4] to-[#F0DFD0] px-5 pb-5 pt-5 sm:px-7 sm:pb-6 sm:pt-6">
-
             <button
               type="button"
               onClick={handleClose}
@@ -174,7 +193,6 @@ export default function DevotionalOverlay({ onReadDevotional }) {
 
             <div className="relative z-10 flex items-center gap-4 sm:gap-5 lg:pt-8">
               <div className="min-w-0 flex-1">
-
                 <h2 className="max-w-[290px] text-[21px] font-semibold leading-[1.12] tracking-[-0.04em] text-[#302625] sm:text-[24px]">
                   Have you read today's devotional?
                 </h2>
@@ -182,7 +200,7 @@ export default function DevotionalOverlay({ onReadDevotional }) {
                 <p className="mt-3 max-w-[300px] text-[12px] leading-[1.8] text-[#75645D] sm:text-[13px]">
                   Before you face the world, hear from the One who holds it all together.
                   Today has its own challenges. <br />
-                   Don't walk into it empty. God left you a word on the table!
+                  Don't walk into it empty. God left you a word on the table!
                 </p>
               </div>
 
@@ -191,6 +209,8 @@ export default function DevotionalOverlay({ onReadDevotional }) {
                   <div className="absolute h-[110px] w-[110px] rounded-full bg-white/70 blur-xl sm:h-[150px] sm:w-[150px] lg:h-[170px] lg:w-[170px]" />
                   <img
                     src={devotionalImage}
+                    alt=""
+                    aria-hidden="true"
                     className="devotional-reminder-image relative z-10 h-full w-full object-contain"
                   />
                 </div>
