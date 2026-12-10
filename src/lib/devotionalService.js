@@ -61,9 +61,11 @@ function getGhanaDateParts(date = new Date()) {
 
 /**
  * Convert a devotional title into a URL-safe slug.
+ *
  * Example:
  * EPISODE 1416 - The Strength of God
- * becomes:
+ *
+ * Result:
  * episode-1416-the-strength-of-god
  */
 export function createDevotionalSlug(devotional) {
@@ -112,6 +114,12 @@ export function getDevotionalPath(devotional) {
 
 /**
  * Extract the episode number from a devotional slug.
+ *
+ * Example:
+ * episode-1416-the-strength-of-god
+ *
+ * Returns:
+ * 1416
  */
 export function getEpisodeNumberFromSlug(slug) {
   const match = String(slug || "").match(/^episode-(\d+)(?:-|$)/i);
