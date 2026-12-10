@@ -1,3 +1,4 @@
+
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -7,7 +8,7 @@ function EpisodeCard({ item, direction }) {
 
   return (
     <Link
-      to={`/devotional/${item.id}`}
+      to={item.path || `/devotional/${item.id}`}
       className={`group relative flex items-center justify-between gap-4 overflow-hidden rounded-2xl p-4 backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 ${
         isNext
           ? "border border-rose-500/20 bg-gradient-to-br from-[#4a0b13] via-[#7a1020] to-[#2d070c] text-white shadow-lg shadow-rose-950/20 hover:border-rose-400/40 hover:shadow-xl hover:shadow-rose-900/30 sm:col-start-2 sm:flex-row-reverse sm:text-right"
@@ -30,9 +31,11 @@ function EpisodeCard({ item, direction }) {
         >
           {isNext ? "Next Episode" : "Previous Episode"}
         </span>
+
         <h4 className="truncate text-sm font-semibold tracking-tight sm:text-[15px]">
           {item.title}
         </h4>
+
         <span
           className={`text-[11px] font-medium tracking-wide ${
             isNext ? "text-rose-200/60" : "text-rose-800/70"
@@ -51,7 +54,13 @@ function EpisodeCard({ item, direction }) {
               : "bg-rose-950/10 text-rose-950 backdrop-blur-md group-hover:bg-rose-950 group-hover:text-white"
           }`}
         >
-          <Icon className={`h-4 w-4 transition-transform duration-300 ${isNext ? "group-hover:translate-x-0.5" : "group-hover:-translate-x-0.5"}`} />
+          <Icon
+            className={`h-4 w-4 transition-transform duration-300 ${
+              isNext
+                ? "group-hover:translate-x-0.5"
+                : "group-hover:-translate-x-0.5"
+            }`}
+          />
         </span>
       </div>
     </Link>
@@ -62,9 +71,17 @@ export default function DevotionalPrevNext({ previous, next }) {
   if (!previous && !next) return null;
 
   return (
-    <nav aria-label="Episode navigation" className="mx-auto mt-12 max-w-3xl grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {previous && <EpisodeCard item={previous} direction="previous" />}
-      {next && <EpisodeCard item={next} direction="next" />}
+    <nav
+      aria-label="Episode navigation"
+      className="mx-auto mt-12 max-w-3xl grid grid-cols-1 gap-3 sm:grid-cols-2"
+    >
+      {previous && (
+        <EpisodeCard item={previous} direction="previous" />
+      )}
+
+      {next && (
+        <EpisodeCard item={next} direction="next" />
+      )}
     </nav>
   );
 }
