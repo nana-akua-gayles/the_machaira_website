@@ -61,9 +61,18 @@ function getGhanaDateParts(date = new Date()) {
 
 /**
  * Convert a devotional title into a URL-safe slug.
+ * Example:
+ * EPISODE 1416 - The Strength of God
+ * becomes:
+ * episode-1416-the-strength-of-god
  */
 export function createDevotionalSlug(devotional) {
-  if (!devotional?.episode_number) return "";
+  if (
+    devotional?.episode_number === null ||
+    devotional?.episode_number === undefined
+  ) {
+    return "";
+  }
 
   const episodeNumber = String(devotional.episode_number);
   const title = String(devotional.title || "");
@@ -89,7 +98,7 @@ export function createDevotionalSlug(devotional) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-  return `${episodeNumber}-${titleSlug || "devotional"}`;
+  return `episode-${episodeNumber}-${titleSlug || "devotional"}`;
 }
 
 /**
@@ -97,14 +106,16 @@ export function createDevotionalSlug(devotional) {
  */
 export function getDevotionalPath(devotional) {
   const slug = createDevotionalSlug(devotional);
+
   return slug ? `/devotional/${slug}` : "/devotional";
 }
 
 /**
- * Extract the episode number from a URL segment.
+ * Extract the episode number from a devotional slug.
  */
 export function getEpisodeNumberFromSlug(slug) {
-  const match = String(slug || "").match(/^(\d+)(?:-|$)/);
+  const match = String(slug || "").match(/^episode-(\d+)(?:-|$)/i);
+
   return match ? Number(match[1]) : null;
 }
 
@@ -237,8 +248,8 @@ export async function getDevotionalsByCategory(category, limit = 12) {
 }
 
 /**
- * Get one devotional by its existing UUID.
- * Retained to support old UUID links.
+ * Get one devotional by its existing database ID.
+ * Retained to support old ID-based links.
  */
 export async function getDevotionalById(id) {
   try {
@@ -281,6 +292,20 @@ export async function getDevotionalByEpisodeNumber(episodeNumber) {
     console.error("getDevotionalByEpisodeNumber failed:", error);
     throw error;
   }
+}
+
+/**
+ * Get a devotional from its title-based URL slug.
+ * The episode number identifies the database record.
+ */
+export async function getDevotionalBySlug(slug) {
+  const episodeNumber = getEpisodeNumberFromSlug(slug);
+
+  if (!episodeNumber) {
+    return null;
+  }
+
+  return getDevotionalByEpisodeNumber(episodeNumber);
 }
 
 /**
