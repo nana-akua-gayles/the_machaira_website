@@ -118,6 +118,32 @@ const formatDays = (value) => {
   return `${n} day${n === 1 ? "" : "s"}`;
 };
 
+/*
+ * Reads the accumulated points value returned by the database.
+ * Daily "score" is intentionally excluded.
+ */
+function getAllTimePoints(reader) {
+  const possibleFields = [
+    "total_points",
+    "all_time_points",
+    "lifetime_points",
+    "points_total",
+    "points",
+  ];
+
+  for (const field of possibleFields) {
+    if (
+      reader?.[field] !== undefined &&
+      reader?.[field] !== null &&
+      Number.isFinite(Number(reader[field]))
+    ) {
+      return Number(reader[field]);
+    }
+  }
+
+  return 0;
+}
+
 function formatOrdinalRank(rank) {
   if (!rank || rank < 1) return "Unranked";
   if (rank === 1) return "First place";
@@ -462,11 +488,7 @@ function StandingBand({ me, above, valueKey, formatValue }) {
 
     message =
       diff > 0
-        ? `${
-            valueKey === "score"
-              ? `${diff.toFixed(3)} pts`
-              : formatDays(diff)
-          } separate you from passing ${aboveName}. Keep going.`
+        ? `${diff.toFixed(3)} pts separate you from passing ${aboveName}. Keep going.`
         : `Dead even with ${aboveName}. Your next reading could make the difference.`;
   } else {
     message = "Open today's Scripture and make your mark.";
@@ -551,9 +573,7 @@ function RankRow({ reader, index, max, valueKey, unit, isMe }) {
 
       <div className="shrink-0 text-right">
         <strong className="block text-sm font-bold text-[#991313] sm:text-base">
-          {valueKey === "score"
-            ? formatPoints(reader[valueKey])
-            : Number(reader[valueKey] || 0)}
+          {formatPoints(reader[valueKey])}
         </strong>
 
         <span className="text-[9px] font-bold tracking-[1.6px] text-[#8E807B]">
@@ -565,12 +585,12 @@ function RankRow({ reader, index, max, valueKey, unit, isMe }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Daily Standings                                                    */
+/*  All-Time Standings                                                 */
 /* ------------------------------------------------------------------ */
 
 function DailyStandings({ dailyReaders, currentUserId }) {
-  const valueKey = "score";
-  const unit = "PTS";
+  const valueKey = "all_time_points";
+  const unit = "ALL-TIME PTS";
   const formatValue = (value) => `${formatPoints(value)} pts`;
 
   const ranked = useMemo(
@@ -604,7 +624,7 @@ function DailyStandings({ dailyReaders, currentUserId }) {
         <div className="mt-6">
           <div className="mb-7 flex items-center justify-between">
             <span className="text-[15px] font-bold tracking-[2.4px] text-[#8A7C78]">
-              TOP THREE CONSISTENT READERS
+              TOP THREE READERS · ALL TIME
             </span>
           </div>
 
@@ -651,12 +671,11 @@ function DailyStandings({ dailyReaders, currentUserId }) {
           />
 
           <h3 className="text-lg font-bold text-[#221919]">
-            The daily altar awaits its first reader
+            The leaderboard is waiting for its first reader
           </h3>
 
           <p className="mx-auto mt-2 max-w-sm text-xs leading-6 text-[#6E625E]">
-            Step into today's Scripture to begin building your reading
-            consistency.
+            Readers will appear here as their accumulated points are recorded.
           </p>
         </div>
       )}
@@ -826,11 +845,11 @@ function PersonalRecord({ reader, dailyRank, monthlyRank }) {
       <div className="mt-5 grid grid-cols-2 gap-6 border-b border-[#EFE9E6] pb-5">
         <div>
           <span className="block text-[9px] font-bold tracking-[1.8px] text-[#991313]">
-            DAILY POINTS
+            ALL-TIME POINTS
           </span>
 
           <strong className="mt-1 block text-2xl font-bold text-[#221919]">
-            {formatPoints(reader?.score)}
+            {formatPoints(reader?.all_time_points)}
           </strong>
         </div>
 
@@ -848,7 +867,7 @@ function PersonalRecord({ reader, dailyRank, monthlyRank }) {
       <div className="mt-5 grid grid-cols-2 gap-6">
         <div>
           <span className="block text-[9px] font-bold tracking-[1.8px] text-[#8A7C78]">
-            DAILY RANK
+            ALL-TIME RANK
           </span>
 
           <strong className="mt-1.5 block text-base font-bold text-[#991313]">
@@ -995,7 +1014,8 @@ export default function Leaderboard() {
         // Previous completed eligible calendar month.
         supabase.rpc("get_previous_month_devotional_leaderboard"),
 
-        // Today's actual awarded points.
+        // Retrieves reader records. All-time ranking is calculated
+        // from the accumulated points field returned in these records.
         supabase.rpc("enforce_streak_resets_and_get_leaderboard"),
       ]);
 
@@ -1005,14 +1025,25 @@ export default function Leaderboard() {
 
       const userId = authData?.user?.id || null;
 
-      const allDailyReaders = Array.isArray(dailyData)
+      const allReaders = Array.isArray(dailyData)
         ? dailyData
         : [];
+
+      /*
+       * Attach a consistent all_time_points property to each reader.
+       * The ranking does not use today's score.
+       */
+      const readersWithAllTimePoints = allReaders.map((reader) => ({
+        ...reader,
+        all_time_points: getAllTimePoints(reader),
+      }));
 
       setCurrentUserId(userId);
 
       setCurrentReader(
-        allDailyReaders.find((reader) => reader.id === userId) || null
+        readersWithAllTimePoints.find(
+          (reader) => reader.id === userId
+        ) || null
       );
 
       const qualifiedMonthly = (
@@ -1024,12 +1055,21 @@ export default function Leaderboard() {
             Number(a.rank_position) - Number(b.rank_position)
         );
 
-      const qualifiedDaily = allDailyReaders
-        .filter((reader) => Number(reader.score) > 0)
-        .sort((a, b) => Number(b.score) - Number(a.score));
+      /*
+       * All-time leaderboard:
+       * - No date-based qualification.
+       * - No daily score filtering.
+       * - Highest accumulated points appear first.
+       */
+      const qualifiedAllTime = readersWithAllTimePoints
+        .filter((reader) => reader.all_time_points > 0)
+        .sort(
+          (a, b) =>
+            b.all_time_points - a.all_time_points
+        );
 
       setMonthlyReaders(qualifiedMonthly);
-      setDailyReaders(qualifiedDaily);
+      setDailyReaders(qualifiedAllTime);
     } catch (err) {
       console.error("Leaderboard loading error:", err);
       setError("We couldn't load the rankings. Please try again.");
