@@ -565,7 +565,7 @@ function RankRow({ reader, index, max, valueKey, unit, isMe }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Daily Standings                                                    */
+/*  Current Streak Standings                                           */
 /* ------------------------------------------------------------------ */
 
 function DailyStandings({ dailyReaders, currentUserId }) {
@@ -826,7 +826,7 @@ function PersonalRecord({ reader, dailyRank, monthlyRank }) {
       <div className="mt-5 grid grid-cols-2 gap-6 border-b border-[#EFE9E6] pb-5">
         <div>
           <span className="block text-[9px] font-bold tracking-[1.8px] text-[#991313]">
-            DAILY POINTS
+            CURRENT STREAK POINTS
           </span>
 
           <strong className="mt-1 block text-2xl font-bold text-[#221919]">
@@ -848,7 +848,7 @@ function PersonalRecord({ reader, dailyRank, monthlyRank }) {
       <div className="mt-5 grid grid-cols-2 gap-6">
         <div>
           <span className="block text-[9px] font-bold tracking-[1.8px] text-[#8A7C78]">
-            DAILY RANK
+            CURRENT STREAK RANK
           </span>
 
           <strong className="mt-1.5 block text-base font-bold text-[#991313]">
@@ -993,10 +993,11 @@ export default function Leaderboard() {
         supabase.auth.getUser(),
 
         // Previous completed eligible calendar month.
+        // This RPC and monthly champion calculation remain unchanged.
         supabase.rpc("get_previous_month_devotional_leaderboard"),
 
-        // Today's actual awarded points.
-        supabase.rpc("enforce_streak_resets_and_get_leaderboard"),
+        // Points accumulated during each reader's current uninterrupted streak.
+        supabase.rpc("get_current_streak_points_leaderboard"),
       ]);
 
       if (authError) throw authError;
@@ -1024,6 +1025,7 @@ export default function Leaderboard() {
             Number(a.rank_position) - Number(b.rank_position)
         );
 
+      // The RPC's score field now represents current-streak points.
       const qualifiedDaily = allDailyReaders
         .filter((reader) => Number(reader.score) > 0)
         .sort((a, b) => Number(b.score) - Number(a.score));
