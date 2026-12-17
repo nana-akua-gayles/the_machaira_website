@@ -1,31 +1,46 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { X, Check, ArrowRight } from "lucide-react";
+import { X, Check, ArrowUpRight, ArrowRight } from "lucide-react";
 import devotionalImage from "../assets/images/seated.png";
 
 export default function DevotionalOverlay({ onReadDevotional }) {
   const [isVisible, setIsVisible] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isSnoozed, setIsSnoozed] = useState(false);
+
   const snoozeTimer = useRef(null);
 
   const location = useLocation();
 
-  const isDevotionalPage =
-    location.pathname === "/devotional" ||
-    location.pathname.startsWith("/devotional/");
+  // Pages permitted to display the invitation.
+  const allowedPaths = [
+    "/",
+    "/about",
+    "/newsfeed",
+    "/aboutChurch",
+    "/forum",
+    "/forum/new",
+    "/partnership",
+    "/testimonials",
+    "/subscribe",
+  ];
 
+  const isAllowedPage =
+    allowedPaths.includes(location.pathname) ||
+    /^\/forum\/[^/]+$/.test(location.pathname);
+
+  // Initial appearance and route restrictions.
   useEffect(() => {
-    if (isDevotionalPage) {
+    if (snoozeTimer.current) {
+      clearTimeout(snoozeTimer.current);
+      snoozeTimer.current = null;
+    }
+
+    if (!isAllowedPage) {
       setIsVisible(false);
       setIsExpanded(false);
-
-      if (snoozeTimer.current) {
-        clearTimeout(snoozeTimer.current);
-        snoozeTimer.current = null;
-      }
-
+      setIsSnoozed(false);
       return;
     }
 
@@ -33,7 +48,15 @@ export default function DevotionalOverlay({ onReadDevotional }) {
       "devotional_prompt_dismissed_date"
     );
 
-    if (dismissedDate === new Date().toDateString()) return;
+    if (dismissedDate === new Date().toDateString()) {
+      setIsVisible(false);
+      setIsExpanded(false);
+      return;
+    }
+
+    setIsVisible(false);
+    setIsExpanded(false);
+    setIsSnoozed(false);
 
     const timer = setTimeout(() => {
       setIsVisible(true);
@@ -42,18 +65,22 @@ export default function DevotionalOverlay({ onReadDevotional }) {
     }, 120000);
 
     return () => clearTimeout(timer);
-  }, [isDevotionalPage]);
+  }, [location.pathname, isAllowedPage]);
 
+  // Automatically expand the invitation after 30 seconds.
   useEffect(() => {
-    if (!isVisible || isExpanded || isSnoozed || isDevotionalPage) return;
+    if (!isVisible || isExpanded || isSnoozed || !isAllowedPage) {
+      return;
+    }
 
-    const expandTimer = setTimeout(() => {
+    const timer = setTimeout(() => {
       setIsExpanded(true);
     }, 30000);
 
-    return () => clearTimeout(expandTimer);
-  }, [isVisible, isExpanded, isSnoozed, isDevotionalPage]);
+    return () => clearTimeout(timer);
+  }, [isVisible, isExpanded, isSnoozed, isAllowedPage]);
 
+  // Clear outstanding timers on unmount.
   useEffect(() => {
     return () => {
       if (snoozeTimer.current) {
@@ -62,6 +89,7 @@ export default function DevotionalOverlay({ onReadDevotional }) {
     };
   }, []);
 
+  // Dismiss for the rest of today.
   const dismissForToday = () => {
     localStorage.setItem(
       "devotional_prompt_dismissed_date",
@@ -82,7 +110,8 @@ export default function DevotionalOverlay({ onReadDevotional }) {
     dismissForToday();
   };
 
-  const handleNo = () => {
+  // Navigate to the devotional.
+  const handleRead = () => {
     if (snoozeTimer.current) {
       clearTimeout(snoozeTimer.current);
       snoozeTimer.current = null;
@@ -95,6 +124,7 @@ export default function DevotionalOverlay({ onReadDevotional }) {
     onReadDevotional?.();
   };
 
+  // Minimize and remind again in two minutes.
   const handleClose = () => {
     setIsExpanded(false);
     setIsSnoozed(true);
@@ -108,7 +138,10 @@ export default function DevotionalOverlay({ onReadDevotional }) {
         "devotional_prompt_dismissed_date"
       );
 
-      if (dismissedDate !== new Date().toDateString()) {
+      if (
+        dismissedDate !== new Date().toDateString() &&
+        isAllowedPage
+      ) {
         setIsVisible(true);
         setIsSnoozed(false);
         setIsExpanded(true);
@@ -128,15 +161,15 @@ export default function DevotionalOverlay({ onReadDevotional }) {
     setIsExpanded(true);
   };
 
-  if (!isVisible || isDevotionalPage) return null;
+  if (!isVisible || !isAllowedPage) return null;
 
   return (
     <>
       <style>{`
-        @keyframes devotionalSlideUp {
+        @keyframes machairaInvitationIn {
           from {
             opacity: 0;
-            transform: translateY(18px) scale(0.96);
+            transform: translateY(22px) scale(0.97);
           }
           to {
             opacity: 1;
@@ -144,101 +177,211 @@ export default function DevotionalOverlay({ onReadDevotional }) {
           }
         }
 
-        .devotional-slide-up {
-          animation: devotionalSlideUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+        @keyframes machairaImageIn {
+          from {
+            opacity: 0;
+            transform: translateY(12px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
         }
 
-        .devotional-reminder-image {
-          filter: drop-shadow(0 8px 14px rgba(70, 27, 25, 0.12));
+        .machaira-invitation-in {
+          animation: machairaInvitationIn 0.65s cubic-bezier(.16,1,.3,1) both;
+        }
+
+        .machaira-image-in {
+          animation: machairaImageIn 0.8s 0.1s ease both;
+        }
+
+        .machaira-invitation {
+          box-shadow: 0 24px 80px rgba(36, 15, 17, 0.22);
         }
 
         @media (prefers-reduced-motion: reduce) {
-          .devotional-slide-up {
+          .machaira-invitation-in,
+          .machaira-image-in {
             animation: none;
           }
         }
       `}</style>
 
+      {/* COLLAPSED INVITATION */}
       {!isExpanded ? (
         <button
           type="button"
           onClick={handleOpen}
-          aria-label="Open today's devotional reminder"
+          aria-label="Open today's Machaira devotional invitation"
           title="Today's devotional"
-          className="devotional-slide-up fixed bottom-5 right-5 z-50 flex h-[140px] w-[140px] items-center justify-center bg-transparent transition-transform duration-300 hover:scale-105 sm:bottom-7 sm:right-7 sm:h-[180px] sm:w-[180px]"
+          className="
+            machaira-invitation-in
+            fixed bottom-5 right-4 z-50
+            flex items-center gap-3
+            rounded-full
+            border border-[#E9DCCB]
+            bg-[#FCF8F1]
+            py-2 pl-2 pr-5
+            text-left
+            shadow-[0_10px_35px_rgba(48,25,23,0.15)]
+            transition-all duration-300
+            hover:-translate-y-1 hover:shadow-xl
+            sm:bottom-7 sm:right-7
+          "
         >
-          <img
-            src={devotionalImage}
-            alt=""
-            aria-hidden="true"
-            className="devotional-reminder-image h-full w-full object-contain"
-          />
+          <div className="relative flex h-[57px] w-[57px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#76252B]">
+            <img
+              src={devotionalImage}
+              alt=""
+              aria-hidden="true"
+              className="h-full w-full object-contain"
+            />
+          </div>
+
+          <div className="min-w-0">
+            <span className="block text-[9px] font-bold uppercase tracking-[0.2em] text-[#A17C50]">
+              Today's Feast
+            </span>
+
+            <span className="mt-1 block text-[15px] font-semibold text-[#382526]">
+              A word for today
+            </span>
+          </div>
+
+          <div className="ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#76252B] text-[#FFF9F1]">
+            <ArrowUpRight size={16} />
+          </div>
         </button>
       ) : (
+        /* EXPANDED INVITATION */
         <div
           role="dialog"
-          aria-label="Daily devotional reminder"
-          className="devotional-slide-up fixed bottom-3 left-3 right-3 z-50 max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-[26px] border border-[#E9DCD3] bg-[#FCF9F4] text-[#302625] shadow-[0_18px_60px_rgba(43,20,20,0.22)] sm:bottom-6 sm:left-auto sm:right-6 sm:w-[440px] lg:bottom-8 lg:right-8 lg:w-[580px] lg:max-w-[calc(100vw-4rem)]"
+          aria-modal="false"
+          aria-label="Today's Machaira devotional invitation"
+          className="
+            machaira-invitation
+            machaira-invitation-in
+            fixed bottom-3 left-3 right-3 z-50
+            max-h-[calc(100dvh-1.5rem)]
+            overflow-y-auto
+            rounded-[24px]
+            bg-[#FBF7F0]
+            text-[#332526]
+            sm:bottom-6 sm:left-auto sm:right-6
+            sm:w-[460px]
+            lg:bottom-8 lg:right-8 lg:w-[510px]
+          "
         >
-          <div className="relative overflow-hidden bg-gradient-to-br from-[#F8EEE5] via-[#FCF9F4] to-[#F0DFD0] px-5 pb-5 pt-5 sm:px-7 sm:pb-6 sm:pt-6">
+          {/* BURGUNDY EDITORIAL SECTION */}
+          <div className="relative overflow-hidden rounded-t-[24px] bg-[#641E27] px-6 pb-6 pt-6 sm:px-8 sm:pt-7">
+
             <button
               type="button"
               onClick={handleClose}
-              aria-label="Minimize reminder for two minutes"
+              aria-label="Remind me again in two minutes"
               title="Remind me in two minutes"
-              className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-[#E9DCD3] bg-white/85 text-[#76252B] transition-colors hover:bg-white sm:right-4 sm:top-4 sm:h-10 sm:w-10"
+              className="
+                absolute right-4 top-4 z-30
+                flex h-9 w-9 items-center justify-center
+                rounded-full bg-white/10
+                text-white/90
+                transition-colors hover:bg-white/20
+              "
             >
               <X size={17} />
             </button>
 
-            <div className="relative z-10 flex items-center gap-4 sm:gap-5 lg:pt-8">
-              <div className="min-w-0 flex-1">
-                <h2 className="max-w-[290px] text-[21px] font-semibold leading-[1.12] tracking-[-0.04em] text-[#302625] sm:text-[24px]">
-                  Have you read today's devotional?
-                </h2>
+            <div className="relative z-10">
 
-                <p className="mt-3 max-w-[300px] text-[12px] leading-[1.8] text-[#75645D] sm:text-[13px]">
-                  Before you face the world, hear from the One who holds it all together.
-                  Today has its own challenges. <br />
-                  Don't walk into it empty. God left you a word on the table!
-                </p>
+              {/* BRANDING */}
+              <div className="pt-1">
+                <span className="text-[9px] font-semibold uppercase tracking-[0.25em] text-[#E4C99D]">
+                  Machaira Daily Invitation
+                </span>
               </div>
 
-              <div className="relative h-[130px] w-[90px] shrink-0 self-end sm:h-[170px] sm:w-[120px] lg:h-[190px] lg:w-[150px]">
-                <div className="absolute inset-y-0 -right-5 flex w-[130px] items-center justify-center sm:-right-7 sm:w-[170px] lg:w-[190px]">
-                  <div className="absolute h-[110px] w-[110px] rounded-full bg-white/70 blur-xl sm:h-[150px] sm:w-[150px] lg:h-[170px] lg:w-[170px]" />
+              {/* MAIN CONTENT */}
+              <div className="mt-7 flex items-center">
+
+                <div className="relative z-20 w-[62%] pb-1">
+                  <h2 className="max-w-[280px] text-[21px] font-semibold leading-[1.12] tracking-[-0.04em] text-[#FFF9F0] sm:text-[24px]">
+                    Have you read today's devotional?
+                  </h2>
+
+                  <p className="mt-4 max-w-[260px] text-[12px] leading-[1.8] text-[#E8D7CE] sm:text-[13px]">
+                    Before you face the world, hear from the One who holds it all together.
+                    Today has its own challenges. Don't walk into it empty. God left you a word on the table!
+                  </p>
+                </div>
+
+                {/* IMAGE COMPOSITION */}
+                <div className="relative -mr-4 flex h-[205px] w-[42%] shrink-0 items-center justify-center sm:-mr-5 sm:h-[230px]">
+                  <div className="absolute h-[155px] w-[155px] rounded-full bg-[#A65C53]/20 blur-2xl" />
+
                   <img
                     src={devotionalImage}
                     alt=""
                     aria-hidden="true"
-                    className="devotional-reminder-image relative z-10 h-full w-full object-contain"
+                    className="
+                      machaira-image-in
+                      relative z-10
+                      h-full w-full
+                      object-contain
+                      drop-shadow-[0_12px_18px_rgba(0,0,0,0.24)]
+                    "
                   />
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="flex flex-col gap-2.5 px-5 py-4 sm:flex-row sm:gap-3 sm:px-7 sm:py-5">
-            <button
-              type="button"
-              onClick={handleYes}
-              className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl border border-[#E5DAD0] bg-white px-4 py-3 text-xs font-semibold text-[#655650] transition-colors hover:bg-[#F6EEE7] sm:min-h-[50px] sm:text-[13px]"
-            >
-              <Check size={15} strokeWidth={2.2} />
-              Yes, I have
-            </button>
+          {/* ACTION SECTION */}
+          <div className="px-6 pb-6 pt-5 sm:px-8 sm:pb-7">
 
-            <button
-              type="button"
-              onClick={handleNo}
-              className="group flex min-h-[46px] flex-[1.25] items-center justify-center gap-2.5 rounded-xl bg-[#76252B] px-4 py-3 text-xs font-semibold text-[#FFF9F1] shadow-[0_5px_14px_rgba(118,37,43,0.16)] transition-all duration-200 hover:bg-[#5F1B21] sm:min-h-[50px] sm:text-[13px]"
-            >
-              No, take me there
-              <ArrowRight
-                size={15}
-                className="transition-transform duration-200 group-hover:translate-x-1"
-              />
-            </button>
+            <div className="flex flex-col gap-3 sm:flex-row">
+
+              <button
+                type="button"
+                onClick={handleYes}
+                className="
+                  flex min-h-[50px] flex-1
+                  items-center justify-center gap-2
+                  rounded-xl border border-[#E5DAD0]
+                  bg-white px-4 py-3
+                  text-xs font-semibold text-[#655650]
+                  transition-colors hover:bg-[#F6EEE7]
+                  sm:text-[13px]
+                "
+              >
+                <Check size={15} strokeWidth={2.2} />
+                Yes, I have
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRead}
+                className="
+                  group flex min-h-[50px] flex-[1.25]
+                  items-center justify-center gap-2.5
+                  rounded-xl bg-[#76252B]
+                  px-4 py-3
+                  text-xs font-semibold text-[#FFF9F1]
+                  shadow-[0_5px_14px_rgba(118,37,43,0.16)]
+                  transition-all duration-200
+                  hover:bg-[#5F1B21]
+                  sm:text-[13px]
+                "
+              >
+                No, take me there
+
+                <ArrowRight
+                  size={15}
+                  className="transition-transform duration-200 group-hover:translate-x-1"
+                />
+              </button>
+
+            </div>
           </div>
         </div>
       )}
