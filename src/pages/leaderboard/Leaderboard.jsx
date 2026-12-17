@@ -184,14 +184,6 @@ function previousMonthName() {
   }).format(previousMonth);
 }
 
-function currentMonthName() {
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: "Africa/Accra",
-    month: "long",
-    year: "numeric",
-  }).format(new Date());
-}
-
 /* ------------------------------------------------------------------ */
 /*  Avatar                                                             */
 /* ------------------------------------------------------------------ */
@@ -569,89 +561,6 @@ function RankRow({ reader, index, max, valueKey, unit, isMe }) {
         </span>
       </div>
     </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/*  Current Month Points Leaderboard                                   */
-/* ------------------------------------------------------------------ */
-
-function MonthlyPointsStandings({ readers, currentUserId }) {
-  const month = currentMonthName();
-
-  return (
-    <section className="lb-rise pt-4">
-      <div className="mb-7">
-        <span className="text-[11px] font-bold tracking-[2.4px] text-[#991313]">
-          {month.toUpperCase()} COMPETITION
-        </span>
-
-        <h2 className="mt-2 text-2xl font-bold text-[#221919] sm:text-3xl">
-          Monthly Points Leaderboard
-        </h2>
-
-        <p className="mt-2 text-sm leading-6 text-[#6E625E]">
-          Rankings are determined by the total daily points permanently
-          earned throughout the month.
-        </p>
-      </div>
-
-      {readers.length > 0 ? (
-        <div className="divide-y divide-[#EFE9E6] border-y border-[#E6DFDC] bg-white">
-          {readers.map((reader, index) => {
-            const isMe = reader.id === currentUserId;
-
-            return (
-              <div
-                key={reader.id}
-                className={`lb-rise flex items-center gap-3 px-3 py-4 sm:gap-5 sm:px-5 ${
-                  isMe ? "bg-[#FCF4F4]" : ""
-                }`}
-                style={{ animationDelay: `${index * 25}ms` }}
-              >
-                <span className="w-8 shrink-0 text-center text-sm font-bold text-[#991313]">
-                  {reader.rank}
-                </span>
-
-                <Avatar reader={reader} size={44} />
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <strong className="truncate text-sm font-semibold text-[#221919]">
-                      {reader.name || "Machaira Reader"}
-                    </strong>
-
-                    {isMe && (
-                      <span className="text-[9px] font-bold tracking-wider text-[#991313]">
-                        YOU
-                      </span>
-                    )}
-                  </div>
-
-                  <span className="mt-1 block text-[10px] text-[#8A7C78]">
-                    {formatDays(reader.reading_days)}
-                  </span>
-                </div>
-
-                <div className="shrink-0 text-right">
-                  <strong className="block text-sm font-bold text-[#991313] sm:text-base">
-                    {formatPoints(reader.monthly_points)}
-                  </strong>
-
-                  <span className="text-[9px] font-bold tracking-wider text-[#8E807B]">
-                    POINTS
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <p className="border-y border-[#E6DFDC] py-12 text-center text-sm text-[#6E625E]">
-          No scored readings have been recorded this month yet.
-        </p>
-      )}
-    </section>
   );
 }
 
@@ -1079,7 +988,6 @@ function LoadingState() {
 
 export default function Leaderboard() {
   const [monthlyReaders, setMonthlyReaders] = useState([]);
-  const [currentMonthReaders, setCurrentMonthReaders] = useState([]);
   const [dailyReaders, setDailyReaders] = useState([]);
   const [currentReader, setCurrentReader] = useState(null);
   const [currentUserId, setCurrentUserId] = useState(null);
@@ -1095,24 +1003,15 @@ export default function Leaderboard() {
         { data: authData, error: authError },
         { data: monthlyData, error: monthlyError },
         { data: dailyData, error: dailyError },
-        { data: currentMonthData, error: currentMonthError },
       ] = await Promise.all([
         supabase.auth.getUser(),
-
-        // Previous completed eligible calendar month.
         supabase.rpc("get_previous_month_devotional_leaderboard"),
-
-        // Current streak points — separate from monthly competition.
         supabase.rpc("get_current_streak_points_leaderboard"),
-
-        // Current month's accumulated saved daily points.
-        supabase.rpc("get_monthly_devotional_points_leaderboard"),
       ]);
 
       if (authError) throw authError;
       if (monthlyError) throw monthlyError;
       if (dailyError) throw dailyError;
-      if (currentMonthError) throw currentMonthError;
 
       const userId = authData?.user?.id || null;
 
@@ -1135,22 +1034,12 @@ export default function Leaderboard() {
             Number(a.rank_position) - Number(b.rank_position)
         );
 
-      const qualifiedCurrentMonth = (
-        Array.isArray(currentMonthData) ? currentMonthData : []
-      )
-        .filter((reader) => Number(reader.monthly_points) > 0)
-        .map((reader) => ({
-          ...reader,
-          rank: Number(reader.rank_position),
-        }));
-
       // The daily RPC supplies current-streak points.
       const qualifiedDaily = allDailyReaders
         .filter((reader) => Number(reader.score) > 0)
         .sort((a, b) => Number(b.score) - Number(a.score));
 
       setMonthlyReaders(qualifiedMonthly);
-      setCurrentMonthReaders(qualifiedCurrentMonth);
       setDailyReaders(qualifiedDaily);
     } catch (err) {
       console.error("Leaderboard loading error:", err);
@@ -1186,7 +1075,6 @@ export default function Leaderboard() {
     loading &&
     !currentReader &&
     !monthlyReaders.length &&
-    !currentMonthReaders.length &&
     !dailyReaders.length;
 
   return (
@@ -1219,12 +1107,6 @@ export default function Leaderboard() {
           <SovereignHero reader={monthlyWinner} />
 
           <div className="mx-auto max-w-[1120px] space-y-12 px-5 py-12 sm:px-8 sm:py-16">
-
-            {/* Current month's accumulated points */}
-            <MonthlyPointsStandings
-              readers={currentMonthReaders}
-              currentUserId={currentUserId}
-            />
 
             {/* Current uninterrupted reading streak standings */}
             <DailyStandings
