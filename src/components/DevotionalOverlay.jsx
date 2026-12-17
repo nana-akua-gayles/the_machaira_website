@@ -240,12 +240,8 @@ export default function DevotionalOverlay({ onReadDevotional }) {
           </div>
 
           <div className="min-w-0">
-            <span className="block text-[9px] font-bold uppercase tracking-[0.2em] text-[#A17C50]">
-              Today's Feast
-            </span>
-
             <span className="mt-1 block text-[15px] font-semibold text-[#382526]">
-              A word for today
+              Your word for today
             </span>
           </div>
 
@@ -293,13 +289,6 @@ export default function DevotionalOverlay({ onReadDevotional }) {
             </button>
 
             <div className="relative z-10">
-
-              {/* BRANDING */}
-              <div className="pt-1">
-                <span className="text-[9px] font-semibold uppercase tracking-[0.25em] text-[#E4C99D]">
-                  Machaira Daily Invitation
-                </span>
-              </div>
 
               {/* MAIN CONTENT */}
               <div className="mt-7 flex items-center">
