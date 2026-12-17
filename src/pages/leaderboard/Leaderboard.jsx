@@ -94,6 +94,7 @@ const embeddedStyles = `
 
 const GOLD = "#B99A59";
 const BURGUNDY = "#991313";
+const GHANA_TIMEZONE = "Africa/Accra";
 
 const TITLES = [
   { min: 0, name: "New Believer" },
@@ -157,13 +158,100 @@ function initials(name = "") {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/*  Competition Ranking                                                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Competition ranking:
+ * 1, 2, 2, 4
+ *
+ * Readers with equal scores share the same rank.
+ * The next rank skips the tied positions.
+ */
+
+function assignCompetitionRanks(readers, valueKey = "score") {
+  let previousValue = null;
+  let currentRank = 0;
+
+  return readers.map((reader, index) => {
+    const value = Number(reader[valueKey] || 0);
+
+    if (previousValue === null || value !== previousValue) {
+      currentRank = index + 1;
+    }
+
+    previousValue = value;
+
+    return {
+      ...reader,
+      rank: currentRank,
+    };
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/*  Ghana Date Utilities                                               */
+/* ------------------------------------------------------------------ */
+
+function getGhanaDateKey(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: GHANA_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+
+  const year = parts.find((part) => part.type === "year").value;
+  const month = parts.find((part) => part.type === "month").value;
+  const day = parts.find((part) => part.type === "day").value;
+
+  return `${year}-${month}-${day}`;
+}
+
+function dateKeyToUtcDate(dateKey) {
+  if (!dateKey) return null;
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+
+  if (!match) return null;
+
+  const [, year, month, day] = match;
+
+  return new Date(Date.UTC(
+    Number(year),
+    Number(month) - 1,
+    Number(day)
+  ));
+}
+
+function utcDateToDateKey(date) {
+  return [
+    date.getUTCFullYear(),
+    String(date.getUTCMonth() + 1).padStart(2, "0"),
+    String(date.getUTCDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function daysBetweenDateKeys(startKey, endKey) {
+  const start = dateKeyToUtcDate(startKey);
+  const end = dateKeyToUtcDate(endKey);
+
+  if (!start || !end) return null;
+
+  return Math.round(
+    (end.getTime() - start.getTime()) / 86400000
+  );
+}
+
 /*
  * Uses Ghana time to identify the previous completed month.
  * December 2026 is the first eligible competition month.
  */
+
 function previousMonthName() {
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Africa/Accra",
+    timeZone: GHANA_TIMEZONE,
     year: "numeric",
     month: "numeric",
   }).formatToParts(new Date());
@@ -450,24 +538,34 @@ function Podium({ readers, valueKey, formatValue }) {
 /*  Standing Callout                                                   */
 /* ------------------------------------------------------------------ */
 
-function StandingBand({ me, above, valueKey, formatValue }) {
+function StandingBand({ me, above, tiedReaders, valueKey, formatValue }) {
   let message;
 
-  if (me.rank === 1) {
+  if (tiedReaders.length > 1) {
+    const otherTiedReaders = tiedReaders.filter(
+      (reader) => reader.id !== me.id
+    );
+
+    const names = otherTiedReaders
+      .slice(0, 2)
+      .map((reader) => reader.name || "another reader");
+
+    const tiedNames = names.join(" and ");
+
+    message = `You are tied with ${tiedNames} for this position. Your next reading could make the difference.`;
+  } else if (me.rank === 1) {
     message =
       "You command the lead. Keep your consistency going and maintain your position.";
   } else if (above) {
-    const diff = Number(above[valueKey]) - Number(me[valueKey]);
+    const diff =
+      Number(above[valueKey]) - Number(me[valueKey]);
+
     const aboveName = above.name || "the reader ahead";
 
     message =
-      diff > 0
-        ? `${
-            valueKey === "score"
-              ? `${diff.toFixed(3)} pts`
-              : formatDays(diff)
-          } separate you from passing ${aboveName}. Keep going.`
-        : `Dead even with ${aboveName}. Your next reading could make the difference.`;
+      valueKey === "score"
+        ? `${diff.toFixed(3)} pts separate you from passing ${aboveName}. Keep going.`
+        : `${formatDays(diff)} separate you from passing ${aboveName}. Keep going.`;
   } else {
     message = "Open today's Scripture and make your mark.";
   }
@@ -573,35 +671,38 @@ function DailyStandings({ dailyReaders, currentUserId }) {
   const unit = "PTS";
   const formatValue = (value) => `${formatPoints(value)} pts`;
 
-  const ranked = useMemo(() => {
-    let previousScore = null;
-    let currentRank = 0;
+  const ranked = useMemo(
+    () => assignCompetitionRanks(dailyReaders, valueKey),
+    [dailyReaders]
+  );
 
-    return dailyReaders.map((reader, index) => {
-      const score = Number(reader.score || 0);
-
-      if (previousScore === null || score !== previousScore) {
-        currentRank = index + 1;
-      }
-
-      previousScore = score;
-
-      return {
-        ...reader,
-        rank: currentRank,
-      };
-    });
-  }, [dailyReaders]);
-
+  // Exactly three podium positions and up to ten listing positions.
   const topThree = ranked.slice(0, 3);
   const nextTen = ranked.slice(3, 13);
 
-  const me = ranked.find((reader) => reader.id === currentUserId);
-  const above = me && me.rank > 1
-    ? ranked.find((reader) => reader.rank === me.rank - 1)
+  const me = ranked.find(
+    (reader) => reader.id === currentUserId
+  );
+
+  // Find the closest reader with a strictly higher score.
+  // Tied readers are handled separately.
+  const above = me
+    ? ranked.find(
+        (reader) =>
+          Number(reader.score) > Number(me.score)
+      ) || null
     : null;
 
-  const max = ranked.length ? Number(ranked[0][valueKey]) : 0;
+  const tiedReaders = me
+    ? ranked.filter(
+        (reader) =>
+          Number(reader.score) === Number(me.score)
+      )
+    : [];
+
+  const max = ranked.length
+    ? Number(ranked[0][valueKey])
+    : 0;
 
   return (
     <section id="daily-standings" className="lb-rise pt-4">
@@ -609,6 +710,7 @@ function DailyStandings({ dailyReaders, currentUserId }) {
         <StandingBand
           me={me}
           above={above}
+          tiedReaders={tiedReaders}
           valueKey={valueKey}
           formatValue={formatValue}
         />
@@ -745,42 +847,49 @@ function StreakRing({ current, prev, next, size = 164 }) {
 
 function WeeklyCheckins({ lastActiveDate, currentStreak }) {
   const weekDays = useMemo(() => {
-    const days = [];
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const todayKey = getGhanaDateKey();
+    const today = dateKeyToUtcDate(todayKey);
 
-    const lastActive = lastActiveDate
-      ? new Date(`${lastActiveDate}T00:00:00`)
-      : null;
+    if (!today) return [];
 
-    if (lastActive) lastActive.setHours(0, 0, 0, 0);
+    const lastActive = dateKeyToUtcDate(lastActiveDate);
 
     const daysSinceLastActive = lastActive
-      ? Math.floor((today - lastActive) / 86400000)
+      ? daysBetweenDateKeys(lastActiveDate, todayKey)
       : null;
 
     const streakIsLive =
-      daysSinceLastActive !== null && daysSinceLastActive <= 1;
+      daysSinceLastActive !== null &&
+      daysSinceLastActive >= 0 &&
+      daysSinceLastActive <= 1;
+
+    const days = [];
 
     for (let i = 6; i >= 0; i--) {
       const date = new Date(today);
-      date.setDate(today.getDate() - i);
+      date.setUTCDate(today.getUTCDate() - i);
 
-      const daysBeforeLastActive = lastActive
-        ? Math.floor((lastActive - date) / 86400000)
+      const dateKey = utcDateToDateKey(date);
+
+      const daysBeforeLastActive = lastActiveDate
+        ? daysBetweenDateKeys(dateKey, lastActiveDate)
         : null;
 
       const isActive =
         streakIsLive &&
         daysBeforeLastActive !== null &&
         daysBeforeLastActive >= 0 &&
-        daysBeforeLastActive < currentStreak;
+        daysBeforeLastActive < Number(currentStreak || 0);
 
       days.push({
-        dayName: date
-          .toLocaleDateString("en-US", { weekday: "short" })
+        dateKey,
+        dayName: new Intl.DateTimeFormat("en-US", {
+          timeZone: "UTC",
+          weekday: "short",
+        })
+          .format(date)
           .toUpperCase(),
-        dateNum: date.getDate(),
+        dateNum: date.getUTCDate(),
         isActive,
       });
     }
@@ -795,9 +904,9 @@ function WeeklyCheckins({ lastActiveDate, currentStreak }) {
       </h3>
 
       <div className="mt-5 grid grid-cols-7 gap-2">
-        {weekDays.map((day, index) => (
+        {weekDays.map((day) => (
           <div
-            key={index}
+            key={day.dateKey}
             className={`flex flex-col items-center justify-center gap-2 py-3.5 transition-transform duration-200 hover:-translate-y-0.5 ${
               day.isActive
                 ? "bg-[#991313] text-white"
@@ -1034,10 +1143,22 @@ export default function Leaderboard() {
             Number(a.rank_position) - Number(b.rank_position)
         );
 
-      // The daily RPC supplies current-streak points.
+      /*
+       * Only readers with positive current-streak points qualify.
+       * Sort by points, then name for stable ordering.
+       */
       const qualifiedDaily = allDailyReaders
         .filter((reader) => Number(reader.score) > 0)
-        .sort((a, b) => Number(b.score) - Number(a.score));
+        .sort((a, b) => {
+          const scoreDifference =
+            Number(b.score) - Number(a.score);
+
+          if (scoreDifference !== 0) return scoreDifference;
+
+          return String(a.name || "").localeCompare(
+            String(b.name || "")
+          );
+        });
 
       setMonthlyReaders(qualifiedMonthly);
       setDailyReaders(qualifiedDaily);
@@ -1053,13 +1174,22 @@ export default function Leaderboard() {
     loadLeaderboards();
   }, [loadLeaderboards]);
 
+  /*
+   * Use the same competition-ranking rules as the displayed standings.
+   * This ensures personal rank agrees with podium/list ranks.
+   */
+  const rankedDailyReaders = useMemo(
+    () => assignCompetitionRanks(dailyReaders, "score"),
+    [dailyReaders]
+  );
+
   const dailyRank = useMemo(() => {
-    const index = dailyReaders.findIndex(
-      (reader) => reader.id === currentUserId
+    const reader = rankedDailyReaders.find(
+      (item) => item.id === currentUserId
     );
 
-    return index >= 0 ? index + 1 : null;
-  }, [dailyReaders, currentUserId]);
+    return reader ? reader.rank : null;
+  }, [rankedDailyReaders, currentUserId]);
 
   const monthlyRank = useMemo(() => {
     const reader = monthlyReaders.find(
