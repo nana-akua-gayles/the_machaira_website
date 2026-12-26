@@ -1,15 +1,15 @@
+
 import { Link } from "react-router-dom";
 import fallbackImage from "../../../assets/devotionalImages/devotionalfallback.jpg";
+import { getDevotionalPath } from "../../../lib/devotionalService";
 
 function PreviousDevotionalItem({ devotional, viewMode = "list" }) {
   const {
-    id,
     title,
     category,
     created_at,
     excerpt,
     flyer_url,
-    pure_content,
   } = devotional;
 
   const date = created_at
@@ -21,10 +21,11 @@ function PreviousDevotionalItem({ devotional, viewMode = "list" }) {
     : "";
 
   const description =
-  excerpt ||
-  "Explore this devotional and spend time reflecting on God's Word.";
+    excerpt ||
+    "Explore this devotional and spend time reflecting on God's Word.";
 
   const isGrid = viewMode === "grid";
+  const devotionalPath = getDevotionalPath(devotional);
 
   const readAction = (
     <div
@@ -70,7 +71,7 @@ function PreviousDevotionalItem({ devotional, viewMode = "list" }) {
       }`}
     >
       <Link
-        to={`/devotional/${id}`}
+        to={devotionalPath}
         className={
           isGrid
             ? "flex h-full flex-col"

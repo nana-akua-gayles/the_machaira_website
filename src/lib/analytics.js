@@ -10,7 +10,7 @@ const SESSION_TIMEOUT = 30 * 60 * 1000;
 // Prevent duplicate page views during React StrictMode effect replay.
 const recentPageViews = new Map();
 
-// Referrer belongs to the initial landing page, not every SPA navigation.
+// Referrer belongs to the initial landing page.
 let initialReferrer = getReferrer();
 
 function createId() {
@@ -108,10 +108,30 @@ export async function trackPageView(path) {
     recentPageViews.set(pagePath, Date.now());
 
     const visitorId = getAnalyticsVisitorId();
+
+    if (!visitorId) {
+      recentPageViews.delete(pagePath);
+      return;
+    }
+
     const sessionId = getSessionId();
 
-    if (!visitorId) return;
+    // Retrieve the current authenticated member, if any.
+    const {
+      data: { session },
+      error: sessionError,
+    } = await supabase.auth.getSession();
 
+    if (sessionError) {
+      recentPageViews.delete(pagePath);
+      console.error(
+        "[analytics] Could not retrieve session:",
+        sessionError.message
+      );
+      return;
+    }
+
+    const userId = session?.user?.id ?? null;
     const referrer = initialReferrer;
 
     const { error } = await supabase
@@ -119,6 +139,7 @@ export async function trackPageView(path) {
       .insert({
         visitor_id: visitorId,
         session_id: sessionId,
+        user_id: userId,
         event_type: "page_view",
         page_path: pagePath,
         referrer,

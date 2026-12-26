@@ -26,7 +26,11 @@ export function getGhanaDateString(date = new Date()) {
 export function isTodaysDevotional(publishedAt) {
   if (!publishedAt) return false;
 
-  return String(publishedAt).slice(0, 10) === getGhanaDateString();
+  const publishedDate = new Date(publishedAt);
+
+  if (Number.isNaN(publishedDate.getTime())) return false;
+
+  return getGhanaDateString(publishedDate) === getGhanaDateString();
 }
 
 export function getReadDays(userId) {
@@ -57,6 +61,41 @@ function saveReadDay(userId, dateStr) {
   }
 }
 
+async function recordWebsiteReadEvent({
+  eventKey,
+  eventType,
+  userId = null,
+  visitorId,
+  devotionalDate,
+  episodeNumber,
+}) {
+  try {
+    const { error } = await supabase
+      .from("website_activity_events")
+      .insert({
+        event_key: eventKey,
+        event_type: eventType,
+        user_id: userId,
+        visitor_id: visitorId,
+        episode_number: episodeNumber,
+        entity_id: String(episodeNumber),
+        page_path: "/devotional",
+        metadata: {
+          devotional_date: devotionalDate,
+        },
+        source: "website",
+      });
+
+    if (error && error.code !== "23505") {
+      throw error;
+    }
+  } catch (error) {
+    console.error(
+      "[website analytics] devotional read logging failed:",
+      error
+    );
+  }
+}
 
 async function recordGuestDevotionalRead(episodeNumber) {
   const visitorId = getAnalyticsVisitorId();
@@ -77,24 +116,21 @@ async function recordGuestDevotionalRead(episodeNumber) {
         episode_number: episodeNumber,
       });
 
-    // A duplicate means this browser has already been counted today.
-    if (error?.code === "23505") {
-      console.log("[guest reading] already recorded for today");
-
-      return {
-        guest: true,
-        alreadyRecorded: true,
-        devotionalDate,
-        episodeNumber,
-      };
+    if (error && error.code !== "23505") {
+      throw error;
     }
 
-    if (error) throw error;
-
-    console.log("[guest reading] recorded successfully");
+    await recordWebsiteReadEvent({
+      eventKey: `guest_devotional_read:${visitorId}:${devotionalDate}`,
+      eventType: "guest_devotional_read",
+      visitorId,
+      devotionalDate,
+      episodeNumber,
+    });
 
     return {
       guest: true,
+      alreadyRecorded: error?.code === "23505",
       devotionalDate,
       episodeNumber,
     };
@@ -103,7 +139,6 @@ async function recordGuestDevotionalRead(episodeNumber) {
     return null;
   }
 }
-
 
 export async function recordDevotionalActivity(publishedAt, episodeNumber) {
   if (!isTodaysDevotional(publishedAt)) {
@@ -121,94 +156,66 @@ export async function recordDevotionalActivity(publishedAt, episodeNumber) {
     return null;
   }
 
- let user = null;
+  let user = null;
 
-try {
-  const {
-    data: { session },
-    error: authError,
-  } = await supabase.auth.getSession();
+  try {
+    const {
+      data: { session },
+      error: authError,
+    } = await supabase.auth.getSession();
 
-  if (authError) throw authError;
+    if (authError) throw authError;
 
-  user = session?.user ?? null;
-} catch (error) {
-  console.error("[devotional activity] authentication check failed:", error);
-  return null;
-}
+    user = session?.user ?? null;
+  } catch (error) {
+    console.error(
+      "[devotional activity] authentication check failed:",
+      error
+    );
+    return null;
+  }
 
-  // Guests are tracked separately and never affect registered-user streaks.
   if (!user) {
     return recordGuestDevotionalRead(normalizedEpisodeNumber);
   }
 
-  let monthlyData = null;
-  let streakData = null;
-  let monthlyError = null;
-  let streakError = null;
+  const devotionalDate = getGhanaDateString();
 
-  // Record monthly challenge activity independently.
   try {
     const { data, error } = await supabase.rpc(
-      "record_devotional_reading_day",
+      "record_website_devotional_activity",
       {
         p_episode_number: normalizedEpisodeNumber,
       }
     );
 
     if (error) throw error;
-    if (!data) throw new Error("Monthly activity function returned no result.");
 
-    monthlyData = data;
-
-    console.log("[monthly activity] result:", monthlyData);
-
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event(MONTHLY_ACTIVITY_EVENT));
+    if (!data?.success) {
+      throw new Error("Website devotional activity returned no success.");
     }
-  } catch (error) {
-    monthlyError = error;
-    console.error("[monthly activity] failed:", error);
-  }
 
-  // Preserve the existing global streak independently.
-  try {
-    const { data, error } = await supabase.rpc(
-      "increment_user_streak",
-      {
-        p_user_id: user.id,
+    if (data.new_record) {
+      await recordWebsiteReadEvent({
+        eventKey: `devotional_read:${user.id}:${devotionalDate}`,
+        eventType: "devotional_read",
+        userId: user.id,
+        visitorId: getAnalyticsVisitorId(),
+        devotionalDate,
+        episodeNumber: normalizedEpisodeNumber,
+      });
+
+      saveReadDay(user.id, devotionalDate);
+
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event(MONTHLY_ACTIVITY_EVENT));
+        window.dispatchEvent(new Event(STREAK_EVENT));
       }
-    );
-
-    if (error) throw error;
-    if (!data) throw new Error("The streak function returned no result.");
-
-    streakData = data;
-
-    console.log("[streak] result:", streakData);
-
-    const today = getGhanaDateString();
-
-    saveReadDay(user.id, today);
-
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event(STREAK_EVENT));
     }
+
+    return data;
   } catch (error) {
-    streakError = error;
-    console.error("[streak] failed:", error);
-  }
-
-  if (monthlyError || streakError) {
-    console.error(
-      "[devotional activity] incomplete recording. A retry is safe."
-    );
-
+    console.error("[devotional activity] recording failed:", error);
     return null;
   }
-
-  return {
-    ...streakData,
-    monthlyActivity: monthlyData,
-  };
 }
