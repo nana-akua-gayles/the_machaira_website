@@ -25,7 +25,7 @@ const messages = [
   },
   {
     message:
-      "Psst... can we tell you a little secret?\n\nActually, we're not sure we can keep it a secret for much longer!\n\nThere are exciting things happening at Machaira, and some of them are going to make you say, \"Wait... THIS is on Machaira?\"\n\nMore ways to listen. More ways to learn. More ways to grow.\n\nAnd we'd love for you to be among the first to experience it all.\n\nYour next favourite thing might just be one email away.\n\nSubscribe and stay in the loop!",
+      "Can we tell you a little secret?\n\nActually, we're not sure we can keep it a secret for much longer!\n\nThere are exciting things happening at Machaira, and some of them are going to make you say, \"Wait... THIS is on Machaira?\"\n\nMore ways to listen. More ways to learn. More ways to grow.\n\nAnd we'd love for you to be among the first to experience it all.\n\nYour next favourite thing might just be one email away.\n\nSubscribe and stay in the loop!",
   },
   {
     message:
@@ -62,7 +62,12 @@ function saveTrackingData(data) {
 
 function EnvelopeArtwork({ opening = false }) {
   return (
-    <div className={`envelope-artwork relative mx-auto ${opening ? "envelope-opening" : ""}`} aria-hidden="true">
+    <div
+      className={`envelope-artwork relative mx-auto ${
+        opening ? "envelope-opening" : ""
+      }`}
+      aria-hidden="true"
+    >
       <div className="envelope-shadow absolute inset-x-5 bottom-0 h-8 rounded-full bg-black/20 blur-xl" />
 
       <div className="envelope-letter absolute left-1/2 top-0 z-10 h-[220px] w-[190px] -translate-x-1/2 rounded-sm bg-[#fffdf8] shadow-xl">
@@ -77,7 +82,12 @@ function EnvelopeArtwork({ opening = false }) {
         </div>
       </div>
 
-      <svg viewBox="0 0 360 250" className="relative z-20 w-full drop-shadow-2xl" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <svg
+        viewBox="0 0 360 250"
+        className="relative z-20 w-full drop-shadow-2xl"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
         <defs>
           <linearGradient id="envelopeBody" x1="40" y1="80" x2="320" y2="250">
             <stop offset="0%" stopColor="#B52525" />
@@ -96,18 +106,45 @@ function EnvelopeArtwork({ opening = false }) {
         <rect x="27" y="57" width="306" height="174" rx="9" fill="#720E17" />
         <path d="M29 68L180 177L29 230V68Z" fill="url(#envelopeSide)" />
         <path d="M331 68L180 177L331 230V68Z" fill="#8E111B" />
-        <path d="M29 230L145 135L180 160L215 135L331 230H29Z" fill="#A51A24" />
-        <path d="M29 230L145 135L180 160L215 135L331 230H29Z" fill="url(#envelopeBody)" />
-        <path className="envelope-flap" d="M29 67L180 174L331 67C331 61.477 326.523 57 321 57H39C33.477 57 29 61.477 29 67Z" fill="url(#envelopeFlap)" />
-        <path d="M42 65L180 163L318 65" stroke="#E76B69" strokeOpacity=".28" strokeWidth="1.5" />
+        <path
+          d="M29 230L145 135L180 160L215 135L331 230H29Z"
+          fill="#A51A24"
+        />
+        <path
+          d="M29 230L145 135L180 160L215 135L331 230H29Z"
+          fill="url(#envelopeBody)"
+        />
+        <path
+          className="envelope-flap"
+          d="M29 67L180 174L331 67C331 61.477 326.523 57 321 57H39C33.477 57 29 61.477 29 67Z"
+          fill="url(#envelopeFlap)"
+        />
+        <path
+          d="M42 65L180 163L318 65"
+          stroke="#E76B69"
+          strokeOpacity=".28"
+          strokeWidth="1.5"
+        />
 
         <g className="envelope-seal">
           <circle cx="180" cy="165" r="22" fill="#D6B477" />
-          <circle cx="180" cy="165" r="18" stroke="#8C5B2C" strokeOpacity=".55" strokeWidth="1" />
+          <circle
+            cx="180"
+            cy="165"
+            r="18"
+            stroke="#8C5B2C"
+            strokeOpacity=".55"
+            strokeWidth="1"
+          />
           <circle cx="180" cy="165" r="3" fill="#794A29" />
         </g>
 
-        <path d="M45 217L145 143M315 217L215 143" stroke="#E9A1A0" strokeOpacity=".2" strokeWidth="1" />
+        <path
+          d="M45 217L145 143M315 217L215 143"
+          stroke="#E9A1A0"
+          strokeOpacity=".2"
+          strokeWidth="1"
+        />
       </svg>
 
       <style>{`
@@ -176,7 +213,10 @@ export default function NewsletterAnnouncement() {
           sessionStorage.setItem(SESSION_KEY, today);
         } catch {}
 
-        const nextMessageIndex = typeof latestTracking.messageIndex === "number" ? latestTracking.messageIndex % messages.length : 0;
+        const nextMessageIndex =
+          typeof latestTracking.messageIndex === "number"
+            ? latestTracking.messageIndex % messages.length
+            : 0;
 
         setMessageIndex(nextMessageIndex);
 
@@ -208,7 +248,9 @@ export default function NewsletterAnnouncement() {
   }, []);
 
   const closeAnnouncement = useCallback(() => {
-    if (openingTimerRef.current) window.clearTimeout(openingTimerRef.current);
+    if (openingTimerRef.current) {
+      window.clearTimeout(openingTimerRef.current);
+    }
 
     setIsOpen(false);
     setOpening(false);
@@ -227,7 +269,9 @@ export default function NewsletterAnnouncement() {
     document.body.style.overflow = "hidden";
 
     const focusTimer = window.setTimeout(() => {
-      dialogRef.current?.querySelector("[data-close-button]")?.focus();
+      dialogRef.current
+        ?.querySelector("[data-close-button]")
+        ?.focus();
     }, 50);
 
     const handleKeyDown = (event) => {
@@ -239,7 +283,9 @@ export default function NewsletterAnnouncement() {
 
       if (event.key !== "Tab") return;
 
-      const focusable = dialogRef.current?.querySelectorAll('button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])');
+      const focusable = dialogRef.current?.querySelectorAll(
+        'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+      );
 
       if (!focusable?.length) return;
 
@@ -249,7 +295,10 @@ export default function NewsletterAnnouncement() {
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (
+        !event.shiftKey &&
+        document.activeElement === last
+      ) {
         event.preventDefault();
         first.focus();
       }
@@ -267,9 +316,14 @@ export default function NewsletterAnnouncement() {
 
   useEffect(() => {
     if (!letterOpened) return;
-    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      return;
+    }
 
-    const timer = window.setTimeout(() => emailInputRef.current?.focus(), 350);
+    const timer = window.setTimeout(
+      () => emailInputRef.current?.focus(),
+      350
+    );
 
     return () => window.clearTimeout(timer);
   }, [letterOpened]);
@@ -306,21 +360,50 @@ export default function NewsletterAnnouncement() {
     setError("");
 
     try {
-      const { error: supabaseError } = await supabase
+      const { error: insertError } = await supabase
         .from("subscribers")
-        .insert([{
-          email: normalizedEmail,
-          consent: true,
-          consent_at: new Date().toISOString(),
-        }]);
+        .insert([
+          {
+            email: normalizedEmail,
+            consent: true,
+            consent_at: new Date().toISOString(),
+          },
+        ]);
 
-      if (supabaseError && supabaseError.code !== "23505") throw supabaseError;
+      // A duplicate email is already subscribed in Supabase.
+      // Continue to the Brevo sync so the existing contact is added
+      // or updated in the mailing list.
+      if (insertError && insertError.code !== "23505") {
+        throw insertError;
+      }
+
+      const { data: syncData, error: syncError } =
+        await supabase.functions.invoke("sync-to-brevo", {
+          body: { email: normalizedEmail },
+        });
+
+      if (syncError || !syncData?.success) {
+        console.error(
+          "Brevo sync failed:",
+          syncError || syncData
+        );
+
+        // The Supabase subscription is already saved.
+        // Do not tell the visitor the subscription failed just because
+        // the external mailing-list sync needs attention.
+      }
 
       setSubscribed(true);
-      saveTrackingData({ ...getTrackingData(), subscribed: true });
+
+      saveTrackingData({
+        ...getTrackingData(),
+        subscribed: true,
+      });
     } catch (err) {
       console.error("Newsletter subscription error:", err);
-      setError("Something went wrong. Please try again in a moment.");
+      setError(
+        "Something went wrong. Please try again in a moment."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -353,14 +436,23 @@ export default function NewsletterAnnouncement() {
       <div
         className="announcement-backdrop fixed inset-0 z-[9999] flex items-center justify-center overflow-y-auto bg-navy-dark/65 px-5 py-8 backdrop-blur-md"
         onMouseDown={(event) => {
-          if (event.target === event.currentTarget && !email.trim()) closeAnnouncement();
+          if (
+            event.target === event.currentTarget &&
+            !email.trim()
+          ) {
+            closeAnnouncement();
+          }
         }}
       >
         <div
           ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label={letterOpened ? "Newsletter letter" : "A special announcement"}
+          aria-label={
+            letterOpened
+              ? "Newsletter letter"
+              : "A special announcement"
+          }
           className="relative flex min-h-full w-full items-center justify-center"
         >
           {!letterOpened && !subscribed && (
@@ -388,11 +480,14 @@ export default function NewsletterAnnouncement() {
               <div className="mx-auto max-w-[390px]">
                 <h2 className="text-[clamp(29px,6vw,42px)] font-semibold leading-[1.16] tracking-[-.045em] text-white">
                   We have something
-                  <span className="block text-[#E8C9A1]">to tell you.</span>
+                  <span className="block text-[#E8C9A1]">
+                    to tell you.
+                  </span>
                 </h2>
 
                 <p className="mx-auto mt-5 max-w-[330px] text-sm leading-7 text-white/75">
-                  A message we would love you to read. Take a moment and open it.
+                  A message we would love you to read. Take a moment
+                  and open it.
                 </p>
 
                 <button
@@ -401,8 +496,13 @@ export default function NewsletterAnnouncement() {
                   disabled={opening}
                   className="group mt-8 inline-flex min-h-[54px] items-center justify-center gap-4 rounded-full bg-burgundy-primary px-8 text-[11px] font-semibold uppercase tracking-[.15em] text-white shadow-xl shadow-black/20 transition duration-300 hover:-translate-y-1 hover:bg-[#B51B1B] hover:shadow-2xl disabled:cursor-wait disabled:opacity-80"
                 >
-                  {opening ? "Opening your letter..." : "Read it now"}
-                  <ArrowUpRight size={16} className="transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-1" />
+                  {opening
+                    ? "Opening your letter..."
+                    : "Read it now"}
+                  <ArrowUpRight
+                    size={16}
+                    className="transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-1"
+                  />
                 </button>
 
                 <button
@@ -438,12 +538,17 @@ export default function NewsletterAnnouncement() {
                         <Check size={21} strokeWidth={1.7} />
                       </div>
 
-                      <p className="mb-2 text-[9px] font-bold uppercase tracking-[.25em] text-burgundy-primary">You Subscribed!</p>
+                      <p className="mb-2 text-[9px] font-bold uppercase tracking-[.25em] text-burgundy-primary">
+                        You Subscribed!
+                      </p>
 
-                      <h2 className="text-xl font-semibold tracking-[-.04em] text-navy-dark">You are our Favourite.</h2>
+                      <h2 className="text-xl font-semibold tracking-[-.04em] text-navy-dark">
+                        You are our Favourite.
+                      </h2>
 
                       <p className="mx-auto mt-2 max-w-[250px] text-[11px] leading-5 text-cool-gray">
-                        We look forward to sharing latest gists from Heaven with you.
+                        We look forward to sharing latest gists from
+                        Heaven with you.
                       </p>
 
                       <button
@@ -457,24 +562,36 @@ export default function NewsletterAnnouncement() {
                     </div>
                   ) : (
                     <>
-                      <p className="text-[11px] leading-[1.8] text-cool-gray">Beloved of God,</p>
+                      <p className="text-[11px] leading-[1.8] text-cool-gray">
+                        Beloved of God,
+                      </p>
 
-                      <p className="mt-2 text-[12px] leading-[1.9] whitespace-pre-line text-cool-gray">{currentMessage.message}</p>
+                      <p className="mt-2 whitespace-pre-line text-[12px] leading-[1.9] text-cool-gray">
+                        {currentMessage.message}
+                      </p>
 
                       <div className="mt-3">
-                        <p className="text-[11px] leading-[1.8] text-cool-gray">With love,</p>
-                        <p className="mt-0.5 text-xs font-semibold leading-[1.8] tracking-[-.02em] text-navy-dark">The Machaira Team.</p>
+                        <p className="text-[11px] leading-[1.8] text-cool-gray">
+                          With love,
+                        </p>
+                        <p className="mt-0.5 text-xs font-semibold leading-[1.8] tracking-[-.02em] text-navy-dark">
+                          The Machaira Team.
+                        </p>
                       </div>
 
                       <div className="my-3 h-px w-full bg-soft-gray/50" />
 
                       <form onSubmit={handleSubscribe}>
-                        <label htmlFor="newsletter-email" className="mb-1 block text-[9px] font-bold uppercase tracking-[.18em] text-navy-dark">
+                        <label
+                          htmlFor="newsletter-email"
+                          className="mb-1 block text-[9px] font-bold uppercase tracking-[.18em] text-navy-dark"
+                        >
                           Stay connected with us
                         </label>
 
                         <p className="mb-2 text-[10px] leading-5 text-cool-gray">
-                          You will be the first to know when Apostle Bennie drops something new on Machaira.
+                          You will be the first to know when Apostle
+                          Bennie drops something new on Machaira.
                         </p>
 
                         <div className="flex flex-col gap-2 sm:flex-row">
@@ -497,13 +614,23 @@ export default function NewsletterAnnouncement() {
                             disabled={submitting}
                             className="group flex h-10 shrink-0 items-center justify-center gap-2 bg-burgundy-primary px-5 text-[9px] font-semibold uppercase tracking-[.12em] text-white transition duration-300 hover:bg-[#B51B1B] disabled:cursor-wait disabled:opacity-60"
                           >
-                            {submitting ? "Submitting..." : "Yes! Keep me posted"}
-                            {!submitting && <ArrowUpRight size={13} className="transition-transform group-hover:translate-x-1 group-hover:-translate-y-1" />}
+                            {submitting
+                              ? "Submitting..."
+                              : "Yes! Keep me posted"}
+                            {!submitting && (
+                              <ArrowUpRight
+                                size={13}
+                                className="transition-transform group-hover:translate-x-1 group-hover:-translate-y-1"
+                              />
+                            )}
                           </button>
                         </div>
 
                         {error && (
-                          <p role="alert" className="mt-2 text-[10px] leading-5 text-burgundy-primary">
+                          <p
+                            role="alert"
+                            className="mt-2 text-[10px] leading-5 text-burgundy-primary"
+                          >
                             {error}
                           </p>
                         )}

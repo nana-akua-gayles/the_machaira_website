@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 
 import MainLayout from "./components/MainLayout";
 import { AuthProvider } from "./context/AuthContext";
+import MachairaChristmas from "./pages/christmas/MachairaChristmas";
 
 // Pages
 // HOME
@@ -94,6 +95,11 @@ function App() {
             <Route path="/analytics" element={<AnalyticsDashboard />} />
 
           </Route>
+          {/* Independent Christmas Experience */}
+            <Route
+              path="/christmas"
+              element={<MachairaChristmas />}
+            />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

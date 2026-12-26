@@ -1,5 +1,4 @@
 
-
 import { useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 
@@ -91,45 +90,48 @@ export default function Subscribe() {
     setMessage("");
 
     try {
-      const { error } = await supabase
+      const { error: insertError } = await supabase
         .from("subscribers")
         .insert([subscriber]);
 
-      if (error) {
+      if (insertError && insertError.code !== "23505") {
         console.error("Subscription error details:", {
-          message: error.message,
-          details: error.details,
-          hint: error.hint,
-          code: error.code,
-          status: error.status,
+          message: insertError.message,
+          details: insertError.details,
+          hint: insertError.hint,
+          code: insertError.code,
+          status: insertError.status,
         });
 
-        if (error.code === "23505") {
-          setStatus("error");
-          setMessage(
-            "This email address is already subscribed. Please use another email address."
-          );
-          return;
-        }
-
-        if (error.code === "42501") {
-          setStatus("error");
-          setMessage(
+        if (insertError.code === "42501") {
+          throw new Error(
             "We couldn't submit your registration because of a database permission issue. Please try again later."
           );
-          return;
         }
 
-        setStatus("error");
-        setMessage(
+        throw new Error(
           "We couldn't complete your registration. Please try again."
         );
-        return;
+      }
+
+      // Sync the subscriber to Brevo list 4 through the Edge Function.
+      const { data: syncData, error: syncError } =
+        await supabase.functions.invoke("sync-to-brevo", {
+          body: { email },
+        });
+
+      if (syncError || !syncData?.success) {
+        console.error("Brevo synchronization failed:", {
+          error: syncError,
+          response: syncData,
+        });
       }
 
       setStatus("success");
       setMessage(
-        "You're successfully registered! Thank you for staying connected with Machaira."
+        insertError?.code === "23505"
+          ? "You're already registered! Thank you for staying connected with Machaira."
+          : "You're successfully registered! Thank you for staying connected with Machaira."
       );
 
       setForm(initialForm);
@@ -138,7 +140,8 @@ export default function Subscribe() {
 
       setStatus("error");
       setMessage(
-        "Something went wrong. Please check your connection and try again."
+        error.message ||
+          "Something went wrong. Please check your connection and try again."
       );
     }
   };

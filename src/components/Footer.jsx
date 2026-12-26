@@ -22,7 +22,9 @@ function Footer() {
   const handleSubscribe = async (e) => {
     e.preventDefault();
 
-    if (!email || !email.includes("@")) {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       setStatus("error");
       setMessage("Please enter a valid email address.");
       return;
@@ -32,27 +34,49 @@ function Footer() {
     setMessage("");
 
     try {
-      const { error } = await supabase
+      const { error: insertError } = await supabase
         .from("subscribers")
-        .insert([{
-          email: email.trim().toLowerCase(),
-          consent: true,
-          consent_at: new Date().toISOString(),
-        }]);
+        .insert([
+          {
+            email: normalizedEmail,
+            consent: true,
+            consent_at: new Date().toISOString(),
+          },
+        ]);
 
-      if (error) {
-        if (error.code === "23505") {
-          setStatus("success");
-          setMessage("You're already part of our family! Grace and peace to you.");
-          setEmail("");
-        } else {
-          throw error;
-        }
-      } else {
-        setStatus("success");
-        setMessage("Thank you for subscribing. We love you deeply.");
-        setEmail("");
+      if (insertError && insertError.code !== "23505") {
+        throw insertError;
       }
+
+      // Sync new and existing subscribers to Brevo.
+      const { data: syncData, error: syncError } =
+        await supabase.functions.invoke("sync-to-brevo", {
+          body: { email: normalizedEmail },
+        });
+
+      if (syncError || !syncData?.success) {
+        console.error(
+          "Brevo sync failed:",
+          syncError || syncData
+        );
+
+        // The subscription is already saved in Supabase.
+        // Do not reject the subscription because Brevo is unavailable.
+      }
+
+      setStatus("success");
+
+      if (insertError?.code === "23505") {
+        setMessage(
+          "You're already part of our family! Grace and peace to you."
+        );
+      } else {
+        setMessage(
+          "Thank you for subscribing. We love you deeply."
+        );
+      }
+
+      setEmail("");
     } catch (error) {
       console.error("Subscription error:", error);
       setStatus("error");
@@ -200,7 +224,7 @@ function Footer() {
         </div>
       </div>
 
-      {/* Follow Us — now before copyright and legal links */}
+      {/* Follow Us */}
       <div className="mx-auto mt-8 flex max-w-350 flex-col items-start gap-3 border-t border-white/10 px-5 pt-5 sm:px-8 lg:px-15">
         <h3 className="text-[14px] font-bold text-white">Follow Us</h3>
 
@@ -256,7 +280,7 @@ function Footer() {
         </nav>
       </div>
 
-      {/* Copyright and legal links — now last */}
+      {/* Copyright and legal links */}
       <div className="mx-auto mt-7 flex max-w-350 flex-col-reverse items-start justify-between gap-5 border-t border-white/10 px-5 pt-6 text-[12px] leading-5 text-[#8f96a3] sm:px-8 sm:text-[13px] md:flex-row md:items-center md:gap-0 lg:mt-8 lg:px-15 lg:pt-5.5">
         <span>
           © {new Date().getFullYear()} Machaira with Apostle Bennie. All rights
