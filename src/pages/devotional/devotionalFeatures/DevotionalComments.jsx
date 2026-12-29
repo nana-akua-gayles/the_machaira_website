@@ -204,7 +204,11 @@ useEffect(() => {
   async function loadComments() {
     try {
       const data = await getCommentsForEpisode(Number(episodeNumber));
-
+console.log("[COMMENTS DEBUG]", {
+  requestedEpisode: episodeNumber,
+  returnedEpisodes: [...new Set(data.map(comment => comment.episode_number))],
+  totalComments: data.length,
+});
       if (active) {
         setComments(data);
       }

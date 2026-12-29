@@ -43,7 +43,7 @@ function DevotionalSidebar({ deepDiver, prayer, bibleReading, declarations, audi
               <div className="devotional-sidebar-heading">
                 <h3>
                   BIBLE READING
-                  <span>IN THE YEAR {bibleReading.year}</span>
+                  <span>IN THE YEAR 2026</span>
                 </h3>
               </div>
 
