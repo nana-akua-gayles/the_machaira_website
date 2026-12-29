@@ -753,12 +753,6 @@ function DevotionalReader() {
                   next={nextFormatted}
                 />
               </div>
-
-              <div className="hidden print:hidden lg:block">
-                <DevotionalComments
-                  episodeNumber={devotional.episode_number}
-                />
-              </div>
             </div>
 
             <div className="clear-both mt-8 min-w-0 lg:clear-none lg:col-auto lg:col-start-3 lg:row-start-1 lg:mt-0">
@@ -782,8 +776,10 @@ function DevotionalReader() {
               />
             </div>
 
-            <div className="clear-both mt-8 min-w-0 print:hidden lg:hidden">
+            {/* One comments component for both desktop and mobile */}
+            <div className="clear-both mt-8 min-w-0 print:hidden lg:col-start-2">
               <DevotionalComments
+                key={devotional.id}
                 episodeNumber={devotional.episode_number}
               />
             </div>
