@@ -1,0 +1,638 @@
+/* =========================
+   MAIN EXPERIENCE
+========================= */
+
+.christmas-experience {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  isolation: isolate;
+  z-index: 999999;
+  background: #d5b48e;
+  font-family: Arial, sans-serif;
+  color: #fff;
+}
+
+.christmas-experience * {
+  box-sizing: border-box;
+}
+
+.xmas-background {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+
+  background-image:
+    url("/christmas-background.jpeg");
+
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.xmas-light-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 231, 185, 0.05),
+    rgba(67, 20, 5, 0.15)
+  );
+
+  animation: festiveGlow 5s ease-in-out infinite;
+}
+
+@keyframes festiveGlow {
+  0%, 100% {
+    opacity: 0.5;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+/* =========================
+   FALLING SNOW
+========================= */
+
+.xmas-snow {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.xmas-snowflake {
+  position: absolute;
+  top: -20px;
+  background: #ffffff;
+  border-radius: 50%;
+
+  box-shadow:
+    0 0 5px rgba(255,255,255,0.9),
+    0 0 12px rgba(255,255,255,0.5);
+
+  animation: snowFall linear infinite;
+}
+
+@keyframes snowFall {
+  0% {
+    transform: translate3d(0, -20px, 0);
+  }
+
+  25% {
+    transform: translate3d(25px, 27vh, 0);
+  }
+
+  50% {
+    transform: translate3d(-15px, 55vh, 0);
+  }
+
+  75% {
+    transform: translate3d(20px, 82vh, 0);
+  }
+
+  100% {
+    transform: translate3d(0, 115vh, 0);
+  }
+}
+
+/* =========================
+   WELCOME CARD
+========================= */
+
+.xmas-welcome {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+
+  display: flex;
+  justify-content: center;
+  align-items: center;
+
+  padding: 20px;
+}
+
+.xmas-welcome-card {
+  width: min(440px, 90vw);
+  padding: clamp(25px, 5vw, 45px);
+
+  text-align: center;
+
+  background: rgba(65, 10, 17, 0.92);
+  border: 1px solid rgba(255, 215, 140, 0.7);
+  border-radius: 24px;
+
+  box-shadow:
+    0 20px 60px rgba(0,0,0,0.3),
+    0 0 30px rgba(255,190,80,0.2);
+
+  backdrop-filter: blur(12px);
+
+  animation: welcomeEntrance 1s ease both;
+}
+
+.xmas-eyebrow {
+  font-size: 12px;
+  letter-spacing: 5px;
+  color: #f6d590;
+  font-weight: 700;
+}
+
+.xmas-welcome-card h1 {
+  font-family: Georgia, serif;
+  font-size: clamp(30px, 5vw, 46px);
+  line-height: 1.1;
+  margin: 20px 0;
+  color: #fff2d6;
+}
+
+.xmas-welcome-card p {
+  font-size: 16px;
+  line-height: 1.6;
+  color: #f9e9d6;
+}
+
+.xmas-welcome-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.xmas-welcome-card input {
+  width: 100%;
+  padding: 15px 18px;
+
+  border-radius: 12px;
+  border: 1px solid #e3bd78;
+
+  background: rgba(255,255,255,0.97);
+  color: #401219;
+
+  font-size: 16px;
+  outline: none;
+}
+
+.xmas-welcome-card input:focus {
+  box-shadow: 0 0 0 3px rgba(255,210,120,0.35);
+}
+
+.xmas-gold-button {
+  padding: 15px 20px;
+  border: none;
+  border-radius: 12px;
+
+  background: linear-gradient(
+    135deg,
+    #f9e1a3,
+    #d5a34d,
+    #f4d895
+  );
+
+  color: #481b13;
+  font-weight: 700;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+@keyframes welcomeEntrance {
+  from {
+    opacity: 0;
+    transform: translateY(25px) scale(0.95);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* =========================
+   ANIMATION STAGE
+========================= */
+
+.xmas-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+}
+
+/* =========================
+   FLYER
+========================= */
+
+.xmas-flyer-container {
+  position: absolute;
+
+  top: 47%;
+  left: 50%;
+
+  width: min(72vw, 650px);
+  height: 72vh;
+  height: 72dvh;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  transform: translate(-50%, -50%);
+
+  opacity: 0;
+  z-index: 2;
+}
+
+.xmas-flyer {
+  display: block;
+
+  width: 100%;
+  height: 100%;
+
+  object-fit: contain;
+
+  border-radius: 12px;
+
+  filter:
+    drop-shadow(0 15px 25px rgba(0,0,0,0.35))
+    drop-shadow(0 0 15px rgba(255,215,120,0.45));
+}
+
+/* Flyer is initially hidden above */
+
+.phase-pulling .xmas-flyer-container {
+  opacity: 0;
+  transform:
+    translate(-50%, -130%)
+    scale(0.8);
+}
+
+.phase-struggling .xmas-flyer-container {
+  opacity: 1;
+
+  animation: difficultPull 0.45s ease-in-out infinite;
+}
+
+.phase-revealing .xmas-flyer-container {
+  opacity: 1;
+
+  animation: flyerReveal 1.3s
+    cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.phase-revealed .xmas-flyer-container {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+@keyframes difficultPull {
+  0%, 100% {
+    transform: translate(-50%, -125%) rotate(-2deg);
+  }
+
+  50% {
+    transform: translate(-50%, -115%) rotate(1deg);
+  }
+}
+
+@keyframes flyerReveal {
+  0% {
+    opacity: 1;
+    transform:
+      translate(-50%, -120%)
+      scale(0.85)
+      rotate(-3deg);
+  }
+
+  70% {
+    transform:
+      translate(-50%, -47%)
+      scale(1.03)
+      rotate(1deg);
+  }
+
+  100% {
+    opacity: 1;
+    transform:
+      translate(-50%, -50%)
+      scale(1)
+      rotate(0);
+  }
+}
+
+/* =========================
+   FATHER CHRISTMAS
+========================= */
+
+.xmas-santa-swing {
+  position: absolute;
+
+  top: -5px;
+  right: 5%;
+
+  width: clamp(100px, 20vw, 260px);
+
+  transform-origin: top center;
+
+  animation: santaSwing 3s ease-in-out infinite;
+
+  z-index: 5;
+}
+
+.xmas-rope {
+  width: 5px;
+  height: clamp(70px, 17vh, 180px);
+
+  margin: 0 auto;
+
+  background: repeating-linear-gradient(
+    45deg,
+    #6e431e 0px,
+    #6e431e 3px,
+    #b88a52 3px,
+    #b88a52 6px
+  );
+
+  border-radius: 3px;
+
+  box-shadow: 1px 1px 3px rgba(0,0,0,0.3);
+}
+
+.xmas-santa-body {
+  width: 100%;
+  transform-origin: top center;
+}
+
+.xmas-santa {
+  display: block;
+  width: 100%;
+  height: auto;
+
+  filter:
+    drop-shadow(0 8px 8px rgba(0,0,0,0.3));
+}
+
+@keyframes santaSwing {
+  0%, 100% {
+    transform: rotate(-8deg);
+  }
+
+  50% {
+    transform: rotate(8deg);
+  }
+}
+
+/* =========================
+   STRUGGLING EFFECT
+========================= */
+
+.phase-pulling .xmas-santa-body {
+  animation: pullRope 0.8s ease-in-out infinite;
+}
+
+.phase-struggling .xmas-santa-body {
+  animation: struggle 0.35s ease-in-out infinite;
+}
+
+@keyframes pullRope {
+  0%, 100% {
+    transform: translateY(0) rotate(0);
+  }
+
+  50% {
+    transform: translateY(12px) rotate(-5deg);
+  }
+}
+
+@keyframes struggle {
+  0%, 100% {
+    transform: translateY(0) rotate(-5deg);
+  }
+
+  50% {
+    transform: translateY(18px) rotate(6deg);
+  }
+}
+
+/* Father Christmas keeps swinging */
+
+.phase-revealed .xmas-santa-swing {
+  animation: santaSwing 3s ease-in-out infinite;
+}
+
+/* =========================
+   PERSONALISED MESSAGE
+========================= */
+
+.xmas-personal-message {
+  position: absolute;
+
+  left: 50%;
+  bottom: 85px;
+
+  transform: translateX(-50%);
+
+  width: min(90%, 650px);
+
+  z-index: 10;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+  text-align: center;
+
+  animation: messageAppear 1s ease both;
+}
+
+.xmas-greeting {
+  font-family: Georgia, serif;
+  font-weight: 700;
+
+  font-size: clamp(22px, 4vw, 42px);
+
+  color: #fff5dc;
+
+  text-shadow:
+    0 2px 4px #48120c,
+    0 0 15px rgba(110,40,10,0.8);
+}
+
+.xmas-submessage {
+  margin-top: 5px;
+
+  font-size: clamp(13px, 2vw, 19px);
+  color: #fff3dc;
+
+  text-shadow: 0 2px 5px #48120c;
+}
+
+@keyframes messageAppear {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* =========================
+   CONTROLS
+========================= */
+
+.xmas-controls {
+  position: absolute;
+
+  bottom: max(20px, env(safe-area-inset-bottom));
+  left: 50%;
+
+  transform: translateX(-50%);
+
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+
+  width: max-content;
+  max-width: 95%;
+
+  z-index: 30;
+}
+
+.xmas-controls button {
+  padding: 12px 20px;
+
+  border: 1px solid rgba(255, 220, 160, 0.8);
+  border-radius: 30px;
+
+  background: rgba(65, 10, 17, 0.88);
+
+  color: #fff4db;
+
+  font-size: 14px;
+  font-weight: 600;
+
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+
+  transition: transform 0.2s ease;
+}
+
+.xmas-controls button:hover {
+  transform: translateY(-2px);
+}
+
+.xmas-controls .xmas-continue {
+  background: linear-gradient(
+    135deg,
+    #ffe3a1,
+    #d5a34d
+  );
+
+  color: #42170e;
+}
+
+/* =========================
+   TABLET
+========================= */
+
+@media (min-width: 768px) {
+
+  .xmas-flyer-container {
+    width: min(58vw, 720px);
+    height: 75dvh;
+  }
+
+  .xmas-santa-swing {
+    right: 7%;
+  }
+
+}
+
+/* =========================
+   DESKTOP
+========================= */
+
+@media (min-width: 1024px) {
+
+  .xmas-background {
+    background-size: 100% 100%;
+  }
+
+  .xmas-flyer-container {
+    width: min(48vw, 800px);
+    height: 76dvh;
+    top: 45%;
+  }
+
+  .xmas-santa-swing {
+    right: 9%;
+    width: clamp(180px, 17vw, 300px);
+  }
+
+}
+
+/* =========================
+   MOBILE
+========================= */
+
+@media (max-width: 600px) {
+
+  .xmas-background {
+    background-size: cover;
+    background-position: center;
+  }
+
+  .xmas-flyer-container {
+    width: 90vw;
+    height: 58dvh;
+    top: 49%;
+  }
+
+  .xmas-santa-swing {
+    width: 105px;
+    right: 5%;
+  }
+
+  .xmas-rope {
+    height: 12dvh;
+    width: 3px;
+  }
+
+  .xmas-personal-message {
+    bottom: 85px;
+  }
+
+  .xmas-controls button {
+    padding: 11px 15px;
+    font-size: 12px;
+  }
+
+}
+
+/* Accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+
+  .xmas-snowflake,
+  .xmas-santa-swing,
+  .xmas-santa-body,
+  .xmas-light-overlay {
+    animation: none !important;
+  }
+
+  .phase-revealed .xmas-flyer-container {
+    opacity: 1;
+  }
+
+}
