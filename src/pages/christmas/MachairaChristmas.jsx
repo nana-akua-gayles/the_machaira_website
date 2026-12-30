@@ -382,9 +382,7 @@ export default function MachairaChristmas({ onClose }) {
       {!started && (
         <div className="christmas-welcome">
           <div className="christmas-welcome-card">
-            <div className="christmas-brand">
-              MACHAIRA
-            </div>
+    
 
             <h1>A Christmas Surprise</h1>
 
@@ -436,7 +434,7 @@ export default function MachairaChristmas({ onClose }) {
           aria-live="polite"
         >
           <h2>Merry Christmas, {name.trim()}!</h2>
-          <p>From the Machaira family</p>
+          <p>From the Machaira With Apostle Bennie Team</p>
         </div>
       )}
 
@@ -490,7 +488,7 @@ export default function MachairaChristmas({ onClose }) {
           background: #d5b48e;
           isolation: isolate;
           z-index: 999999;
-          font-family: Arial, sans-serif;
+    
           color: white;
         }
 
