@@ -421,18 +421,18 @@ function SovereignHero({ reader }) {
 
           <div className="max-w-2xl space-y-4 text-sm leading-8 text-white/85 sm:text-base sm:leading-8">
             <p>
-              Consistency is built one day at a time.{" "}
+              Machaira with Apostle Bennie is pleased to acknowledge{" "}
               <strong className="font-semibold text-white">
                 {name}
               </strong>{" "}
-              accumulated the highest total reading score in the
-              Machaira community during {month}.
+              as our top reader for December 2026, with the highest total reading score in the Fold.
+Her consistency is an inspiration to us all. Keep reading daily, your turn to be celebrated could be next.
+{month}.
             </p>
 
             <p className="font-medium text-[#F5E0B3]">
-              This recognition celebrates a commitment to engaging
-              with Scripture. Your own consistency can put you among
-              the readers recognised in a coming month.
+              Your own consistency can put you among
+              the readers recognised in the coming month.
             </p>
           </div>
         </div>
