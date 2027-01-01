@@ -412,7 +412,7 @@ function SovereignHero({ reader }) {
               </span>
 
               <span className="mt-1 text-xs text-white/65">
-                {formatDays(readingDays)} of reading during {month}
+                {formatDays(readingDays)} of consistent studying of the word in the of {month}
               </span>
             </div>
           </div>
