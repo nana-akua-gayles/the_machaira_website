@@ -1,6 +1,17 @@
+
 import DevotionalAudio from "./DevotionalAudio";
 
-function DevotionalSidebar({ deepDiver, prayer, bibleReading, declarations, audioUrl, title, episode }) {
+function DevotionalSidebar({
+  deepDiver,
+  prayer,
+  bibleReading,
+  declarations,
+  audioUrl,
+  title,
+  episode,
+}) {
+  const currentYear = new Date().getFullYear();
+
   const hasAnySection =
     (deepDiver && deepDiver.length > 0) ||
     prayer ||
@@ -38,30 +49,31 @@ function DevotionalSidebar({ deepDiver, prayer, bibleReading, declarations, audi
             </div>
           )}
 
-          {bibleReading && (bibleReading.oneYear || bibleReading.twoYear) && (
-            <div className="devotional-sidebar-section">
-              <div className="devotional-sidebar-heading">
-                <h3>
-                  BIBLE READING
-                  <span>IN THE YEAR 2026</span>
-                </h3>
+          {bibleReading &&
+            (bibleReading.oneYear || bibleReading.twoYear) && (
+              <div className="devotional-sidebar-section">
+                <div className="devotional-sidebar-heading">
+                  <h3>
+                    BIBLE READING
+                    <span>IN THE YEAR {currentYear}</span>
+                  </h3>
+                </div>
+
+                {bibleReading.oneYear && (
+                  <div className="devotional-sidebar-plan">
+                    <span>1 YEAR PLAN</span>
+                    <p>{bibleReading.oneYear}</p>
+                  </div>
+                )}
+
+                {bibleReading.twoYear && (
+                  <div className="devotional-sidebar-plan">
+                    <span>2 YEARS PLAN</span>
+                    <p>{bibleReading.twoYear}</p>
+                  </div>
+                )}
               </div>
-
-              {bibleReading.oneYear && (
-                <div className="devotional-sidebar-plan">
-                  <span>1 YEAR PLAN</span>
-                  <p>{bibleReading.oneYear}</p>
-                </div>
-              )}
-
-              {bibleReading.twoYear && (
-                <div className="devotional-sidebar-plan">
-                  <span>2 YEARS PLAN</span>
-                  <p>{bibleReading.twoYear}</p>
-                </div>
-              )}
-            </div>
-          )}
+            )}
 
           {declarations && declarations.length > 0 && (
             <div className="devotional-sidebar-section">
@@ -86,11 +98,18 @@ function DevotionalSidebar({ deepDiver, prayer, bibleReading, declarations, audi
       {audioUrl && (
         <div className="devotional-sidebar-promo devotional-sidebar-promo-listen print:hidden">
           <div className="devotional-sidebar-promo-icon">♪</div>
+
           <div>
             <h4>Prefer to listen?</h4>
             <p>Listen to today's devotional and be charged.</p>
           </div>
-          <DevotionalAudio variant="light" audioUrl={audioUrl} title={title} episode={episode} />
+
+          <DevotionalAudio
+            variant="light"
+            audioUrl={audioUrl}
+            title={title}
+            episode={episode}
+          />
         </div>
       )}
     </aside>
