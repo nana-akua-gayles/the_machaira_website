@@ -426,12 +426,11 @@ function SovereignHero({ reader }) {
                 {name}
               </strong>{" "}
               as our top reader for December 2026, with the highest total reading score in the Fold.
-Her consistency is an inspiration to us all. Keep reading daily, your turn to be celebrated could be next.
-{month}.
+Her consistency is an inspiration to us all.
             </p>
 
             <p className="font-medium text-[#F5E0B3]">
-              Your own consistency can put you among
+              Keep reading daily, your own consistency can put you among
               the readers recognised in the coming month.
             </p>
           </div>
