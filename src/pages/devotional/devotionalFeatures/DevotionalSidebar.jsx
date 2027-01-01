@@ -9,8 +9,12 @@ function DevotionalSidebar({
   audioUrl,
   title,
   episode,
+  publishedAt,
 }) {
-  const currentYear = new Date().getFullYear();
+  // Use the year the devotional was published.
+  const devotionalYear = publishedAt
+    ? new Date(publishedAt).getUTCFullYear()
+    : new Date().getFullYear();
 
   const hasAnySection =
     (deepDiver && deepDiver.length > 0) ||
@@ -55,7 +59,7 @@ function DevotionalSidebar({
                 <div className="devotional-sidebar-heading">
                   <h3>
                     BIBLE READING
-                    <span>IN THE YEAR {currentYear}</span>
+                    <span>IN THE YEAR {devotionalYear}</span>
                   </h3>
                 </div>
 
